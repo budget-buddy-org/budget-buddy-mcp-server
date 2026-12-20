@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/**'
+      - 'gradle.properties'
+      - 'gradle.lockfile'
+      - 'docker-compose*.yaml'
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+    paths:
+      - 'src/**'
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/**'
+      - 'gradle.properties'
+      - 'gradle.lockfile'
+      - 'docker-compose*.yaml'
+  workflow_dispatch:
+    inputs:
+      dry-run-release:
+        description: Preview release from this ref
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  ci:
+    uses: budget-buddy-org/budget-buddy-workflows/.github/workflows/gradle-ci.yml@301c990d07dae55fc8f03ea63322a208aa8d0d1e
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  release:
+    needs: ci
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.dry-run-release)
+    uses: budget-buddy-org/budget-buddy-workflows/.github/workflows/release.yml@301c990d07dae55fc8f03ea63322a208aa8d0d1e
+    with:
+      profile: application
+      dry-run: ${{ github.event_name == 'workflow_dispatch' }}
+    secrets:
+      RELEASE_BOT_ID: ${{ secrets.RELEASE_BOT_ID }}
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

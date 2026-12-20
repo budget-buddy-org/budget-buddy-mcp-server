@@ -1,0 +1,22 @@
+version: 2
+updates:
+  # Maintain dependencies for GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      shared-workflows:
+        patterns:
+          - "budget-buddy-org/budget-buddy-workflows"
+          - "budget-buddy-org/budget-buddy-workflows/*"
+    commit-message:
+      prefix: "chore"
+
+  # Maintain dependencies for gradle
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore"

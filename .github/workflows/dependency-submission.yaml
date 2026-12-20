@@ -1,0 +1,24 @@
+name: Dependency Submission
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'build.gradle*'
+      - 'settings.gradle*'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/dependency-submission.yaml'
+      - 'gradle.properties'
+      - 'gradle.lockfile'
+
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  dependency-submission:
+    uses: budget-buddy-org/budget-buddy-workflows/.github/workflows/gradle-dependency-submission.yml@301c990d07dae55fc8f03ea63322a208aa8d0d1e

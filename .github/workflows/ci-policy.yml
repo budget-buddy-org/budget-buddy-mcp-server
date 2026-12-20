@@ -1,0 +1,10 @@
+name: CI policy
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  policy:
+    uses: budget-buddy-org/budget-buddy-workflows/.github/workflows/consumer-policy.yml@301c990d07dae55fc8f03ea63322a208aa8d0d1e
