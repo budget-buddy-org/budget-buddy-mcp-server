@@ -1,13 +1,3 @@
-buildscript {
-  dependencies {
-    constraints {
-      classpath("org.apache.commons:commons-lang3:3.21.0") {
-        because("Spring Boot buildpack tooling pulls in vulnerable Commons Lang 3.16.0")
-      }
-    }
-  }
-}
-
 plugins {
   java
   `jvm-test-suite`
