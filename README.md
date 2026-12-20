@@ -11,8 +11,19 @@ with package read access, or configure `gpr.user` and `gpr.key` in
 `~/.gradle/gradle.properties`. Keep credentials outside the repository.
 
 Run `./gradlew clean build` for Spotless, tests, JaCoCo and packaging.
-Run `./gradlew spotlessApply` to format Java sources. Refresh dependency locks
-after dependency changes with `./gradlew dependencies --write-locks --no-configuration-cache`.
+Run `./gradlew spotlessApply` to format Java sources.
+
+Gradle verifies downloaded artifacts against `gradle/verification-metadata.xml`.
+For an intentional dependency change, refresh the locks and checksums together.
+
+```sh
+./gradlew --no-configuration-cache --write-locks --write-verification-metadata sha256 dependencies build
+git diff -- gradle.lockfile gradle/verification-metadata.xml
+```
+
+Check new hashes against the publisher's artifacts before committing them.
+Investigate a changed hash for an unchanged version before accepting it.
+Run `./gradlew clean build` again with normal verification enabled.
 
 Use `src/test` for unit tests and `src/integrationTest` for Spring integration
 tests. The handshake tests use MockMvc and a simulated JWT principal.
