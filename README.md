@@ -6,6 +6,8 @@ No financial tools or downstream API calls are registered yet.
 
 ## Build and test
 
+Gradle and CI read the JDK major version from `.java-version`.
+
 For the Budget Buddy contracts package, set `GITHUB_ACTOR` and `GITHUB_TOKEN`
 with package read access, or configure `gpr.user` and `gpr.key` in
 `~/.gradle/gradle.properties`. Keep credentials outside the repository.
