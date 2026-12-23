@@ -6,10 +6,13 @@ No financial tools or downstream API calls are registered yet.
 
 ## Build and test
 
-Gradle and CI read the JDK major version from `.java-version`.
+The `com.budget.buddy.spring-service` plugin supplies the Java toolchain, shared
+Spring dependencies, contracts, test suites and quality checks. The plugin
+and shared CI both default to Java 25.
 
-For the Budget Buddy contracts package, set `GITHUB_ACTOR` and `GITHUB_TOKEN`
-with package read access, or configure `gpr.user` and `gpr.key` in
+Use credentials with read access to both `budget-buddy-gradle-conventions`
+and `budget-buddy-contracts`. Set `GITHUB_ACTOR` and `GITHUB_TOKEN`
+or configure `gpr.user` and `gpr.key` in
 `~/.gradle/gradle.properties`. Keep credentials outside the repository.
 
 Run `./gradlew clean build` for Spotless, tests, JaCoCo and packaging.
