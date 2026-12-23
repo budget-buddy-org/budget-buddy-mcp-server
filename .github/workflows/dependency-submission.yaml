@@ -2,8 +2,7 @@ name: Dependency Submission
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - '.java-version'
       - 'build.gradle*'
@@ -14,7 +13,6 @@ on:
       - '.github/workflows/dependency-submission.yaml'
       - 'gradle.properties'
       - 'gradle.lockfile'
-
 
 permissions:
   contents: write
