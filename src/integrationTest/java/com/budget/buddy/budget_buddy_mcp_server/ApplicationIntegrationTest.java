@@ -7,6 +7,7 @@ import static org.springframework.http.HttpHeaders.ORIGIN;
 import static org.springframework.http.HttpHeaders.WWW_AUTHENTICATE;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -16,23 +17,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jose.proc.SingleKeyJWSKeySelector;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import com.sun.net.httpserver.HttpServer;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import org.hamcrest.Matchers;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.JwkSetUriJwtDecoderBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.context.annotation.Bean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -40,56 +38,52 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
     properties = {
       "MCP_PUBLIC_ORIGIN=https://mcp.example.org",
       "OIDC_ISSUER_URI=https://issuer.invalid",
-      "OIDC_AUDIENCES=budget-buddy-mcp"
+      "OIDC_AUDIENCES=budget-buddy-mcp",
+      "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.invalid/keys"
     })
 @AutoConfigureMockMvc
 class ApplicationIntegrationTest {
   @Autowired private MockMvc mvc;
 
-  private static HttpServer server;
-  private static RSAKey key;
+  @Autowired private RSAKey key;
 
-  @DynamicPropertySource
-  static void keys(DynamicPropertyRegistry registry) throws Exception {
-    key = new RSAKeyGenerator(2048).keyID("test").generate();
-    byte[] body = new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
-    server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    server.createContext(
-        "/keys",
-        exchange -> {
-          try (exchange) {
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-          }
-        });
-    server.start();
-    registry.add(
-        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
-        () -> "http://127.0.0.1:" + server.getAddress().getPort() + "/keys");
+  @TestConfiguration(proxyBeanMethods = false)
+  static class SigningKeys {
+    @Bean
+    RSAKey signingKey() throws Exception {
+      return new RSAKeyGenerator(2048).keyID("test").generate();
+    }
+
+    @Bean
+    JwkSetUriJwtDecoderBuilderCustomizer testKeys(RSAKey key) throws Exception {
+      var publicKey = key.toRSAPublicKey();
+      return builder ->
+          builder.jwtProcessorCustomizer(processor ->
+              processor.setJWSKeySelector(
+                  new SingleKeyJWSKeySelector<>(JWSAlgorithm.RS256, publicKey)));
+    }
   }
 
-  @AfterAll
-  static void stopKeys() {
-    server.stop(0);
-  }
-
-  private static String bearer(String audience) throws Exception {
+  private String bearer(String audience) throws Exception {
     return bearer(audience, "https://issuer.invalid", 300000);
   }
 
-  private static String bearer(String audience, String issuer, long lifetimeMillis)
-      throws Exception {
+  private String bearer(String audience, String issuer, long lifetimeMillis) throws Exception {
+    return bearer(audience, issuer, lifetimeMillis, key);
+  }
+
+  private static String bearer(
+      String audience, String issuer, long lifetimeMillis, RSAKey signingKey) throws Exception {
     var token =
         new SignedJWT(
-            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build(),
             new JWTClaimsSet.Builder()
                 .subject("user")
                 .issuer(issuer)
                 .audience(audience)
                 .expirationTime(new Date(System.currentTimeMillis() + lifetimeMillis))
                 .build());
-    token.sign(new RSASSASigner(key));
+    token.sign(new RSASSASigner(signingKey));
     return "Bearer " + token.serialize();
   }
 
@@ -128,6 +122,17 @@ class ApplicationIntegrationTest {
   }
 
   @Test
+  void rejectsUntrustedOriginBeforeChallenge() throws Exception {
+    mvc.perform(initialize().header(ORIGIN, "https://untrusted.invalid"))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void stillRequiresCsrfOutsideMcp() throws Exception {
+    mvc.perform(post("/other")).andExpect(status().isForbidden());
+  }
+
+  @Test
   void shouldInitializeAuthenticatedMcpClient() throws Exception {
     mvc.perform(initialize().header(AUTHORIZATION, bearer("budget-buddy-mcp")))
         .andExpect(status().isOk())
@@ -145,8 +150,14 @@ class ApplicationIntegrationTest {
 
   @Test
   void deniesUnlistedEndpointsEvenWithValidToken() throws Exception {
-    mvc.perform(get("/actuator/env").header(AUTHORIZATION, bearer("budget-buddy-mcp")))
-        .andExpect(status().isForbidden());
+    mvc.perform(get("/actuator/env").with(jwt())).andExpect(status().isForbidden());
+  }
+
+  @Test
+  void rejectsSignatureFromUnknownKey() throws Exception {
+    var otherKey = new RSAKeyGenerator(2048).keyID(key.getKeyID()).generate();
+    var token = bearer("budget-buddy-mcp", "https://issuer.invalid", 300000, otherKey);
+    mvc.perform(initialize().header(AUTHORIZATION, token)).andExpect(status().isUnauthorized());
   }
 
   @Test

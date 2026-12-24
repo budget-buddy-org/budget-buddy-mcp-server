@@ -20,7 +20,8 @@ Run `./gradlew spotlessApply` to format Java sources. Refresh dependency locks
 after dependency changes with `./gradlew dependencies --write-locks --no-configuration-cache`.
 
 Use `src/test` for unit tests and `src/integrationTest` for Spring integration
-tests. The handshake tests use MockMvc and signed JWTs verified against a local test JWKS endpoint.
+tests. The handshake tests use MockMvc and signed JWTs verified by the Spring Boot
+decoder with an in-memory test key.
 They require neither a live identity provider nor a database.
 
 ## Run locally
