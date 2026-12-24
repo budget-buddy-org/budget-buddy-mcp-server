@@ -110,7 +110,10 @@ class ApplicationIntegrationTest {
 
   @Test
   void shouldRejectAnonymousRequests() throws Exception {
-    mvc.perform(initialize())
+    mvc.perform(
+            initialize()
+                .header("X-Forwarded-Host", "untrusted.invalid")
+                .header("X-Forwarded-Proto", "https"))
         .andExpect(result -> assertNull(result.getRequest().getSession(false)))
         .andExpect(status().isUnauthorized())
         .andExpect(
@@ -118,7 +121,7 @@ class ApplicationIntegrationTest {
                 .string(
                     WWW_AUTHENTICATE,
                     Matchers.containsString(
-                        "resource_metadata=\"https://mcp.example.org/.well-known/oauth-protected-resource/mcp\"")));
+                        "resource_metadata=\"http://localhost/.well-known/oauth-protected-resource\"")));
   }
 
   @Test

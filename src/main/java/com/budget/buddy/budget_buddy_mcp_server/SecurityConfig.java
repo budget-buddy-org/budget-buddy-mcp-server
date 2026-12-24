@@ -18,21 +18,16 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
-import org.springframework.web.util.UriComponentsBuilder;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(McpProperties.class)
 class SecurityConfig {
-  // Spring Security's RFC 9728 path constant is package-private.
-  private static final String METADATA_PATH = "/.well-known/oauth-protected-resource";
-
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
@@ -47,7 +42,6 @@ class SecurityConfig {
         jwt.getAudiences().stream().anyMatch(StringUtils::hasText), "An MCP audience is required");
     var endpoint = transport.getMcpEndpoint();
     var resource = mcp.publicOrigin().resolve(endpoint).toString();
-    var challenge = challenge(mcp, endpoint);
     var mcpPost = withDefaults().matcher(POST, endpoint);
     return http.authorizeHttpRequests(auth ->
             auth.requestMatchers(to(HealthEndpoint.class).withHttpMethod(GET))
@@ -60,7 +54,6 @@ class SecurityConfig {
         .oauth2ResourceServer(oauth ->
             oauth
                 .jwt(Customizer.withDefaults())
-                .authenticationEntryPoint(challenge)
                 .protectedResourceMetadata(config ->
                     config.protectedResourceMetadataCustomizer(builder ->
                         builder
@@ -68,20 +61,9 @@ class SecurityConfig {
                             .authorizationServer(issuer)
                             .tlsClientCertificateBoundAccessTokens(false))))
         // A missing bearer token must get a stateless challenge before CSRF creates a session.
-        .addFilterBefore(new McpChallengeFilter(mcpPost, challenge), CsrfFilter.class)
+        .addFilterBefore(new McpChallengeFilter(mcpPost), CsrfFilter.class)
         .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
         .build();
-  }
-
-  private static BearerTokenAuthenticationEntryPoint challenge(McpProperties mcp, String endpoint) {
-    var metadata =
-        UriComponentsBuilder.fromUri(mcp.publicOrigin())
-            .replacePath(METADATA_PATH)
-            .path(endpoint)
-            .toUriString();
-    var challenge = new BearerTokenAuthenticationEntryPoint();
-    challenge.setResourceMetadataParameterResolver(request -> metadata);
-    return challenge;
   }
 
   @Bean

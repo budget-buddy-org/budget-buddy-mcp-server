@@ -31,7 +31,13 @@ deployment configure the external HTTPS origin, for example
 `https://mcp.example.org`. Use HTTP only for local testing. Spring Boot checks
 that the property is present and parses as a URI. Verify the scheme, host and
 port in deployment configuration and omit credentials, paths, query strings
-and fragments. The origin controls both discovery URLs and browser access.
+and fragments. The origin controls the advertised resource and browser access.
+
+Spring Security derives the challenge URL from the request. At the reverse
+proxy, allow only the public host and strip client-supplied forwarding headers.
+If TLS terminates there, have the proxy set `X-Forwarded-Host` and `X-Forwarded-Proto`
+and use `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` only when the server is
+reachable exclusively through that trusted proxy.
 
 Set `OIDC_ISSUER_URI` to the issuer URL and `OIDC_AUDIENCES` to the expected
 MCP audience. Use a distinct audience from the REST API. Start the server
@@ -48,12 +54,11 @@ Check `http://localhost:8081/actuator/health` for readiness.
    `http://localhost:8081/mcp` (use the public HTTPS URL remotely).
 3. Check discovery with the commands below. The anonymous POST should return
    401 with a Bearer challenge pointing to the second URL. The JSON should
-   identify the MCP URL and issuer. The root metadata URL without the final
-   `/mcp` also works. Forward both paths through any reverse proxy.
+   identify the MCP URL and issuer. Route both URLs through the proxy.
 
 ```sh
 curl -i -X POST http://localhost:8081/mcp
-curl -i http://localhost:8081/.well-known/oauth-protected-resource/mcp
+curl -i http://localhost:8081/.well-known/oauth-protected-resource
 ```
 
 Complete login in the client. It should retry initialization with the access

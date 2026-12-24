@@ -21,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
       "OIDC_ISSUER_URI=https://issuer.invalid",
       "OIDC_AUDIENCES=budget-buddy-mcp",
       "spring.ai.mcp.server.streamable-http.mcp-endpoint=/custom/tools",
+      "server.request.header.forwarded.strategy=framework",
       "management.endpoints.web.base-path=/manage"
     })
 @AutoConfigureMockMvc
@@ -29,15 +30,18 @@ class ConfiguredPathsIntegrationTest {
 
   @Test
   void challengeAndMetadataFollowTransport() throws Exception {
-    mvc.perform(post("/custom/tools"))
+    mvc.perform(
+            post("/custom/tools")
+                .header("X-Forwarded-Host", "mcp.example.org")
+                .header("X-Forwarded-Proto", "https"))
         .andExpect(status().isUnauthorized())
         .andExpect(
             header()
                 .string(
                     WWW_AUTHENTICATE,
                     Matchers.containsString(
-                        "https://mcp.example.org/.well-known/oauth-protected-resource/custom/tools")));
-    mvc.perform(get("/.well-known/oauth-protected-resource/custom/tools"))
+                        "https://mcp.example.org/.well-known/oauth-protected-resource\"")));
+    mvc.perform(get("/.well-known/oauth-protected-resource"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.resource").value("https://mcp.example.org/custom/tools"));
     mvc.perform(post("/mcp").with(jwt())).andExpect(status().isForbidden());

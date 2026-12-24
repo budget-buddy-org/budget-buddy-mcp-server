@@ -8,18 +8,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
-import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Initiates discovery for anonymous MCP clients. Spring Security handles all token processing. */
 final class McpChallengeFilter extends OncePerRequestFilter {
   private final RequestMatcher endpoint;
-  private final AuthenticationEntryPoint challenge;
+  private final BearerTokenAuthenticationEntryPoint challenge =
+      new BearerTokenAuthenticationEntryPoint();
 
-  McpChallengeFilter(RequestMatcher endpoint, AuthenticationEntryPoint challenge) {
+  McpChallengeFilter(RequestMatcher endpoint) {
     this.endpoint = endpoint;
-    this.challenge = challenge;
   }
 
   @Override
