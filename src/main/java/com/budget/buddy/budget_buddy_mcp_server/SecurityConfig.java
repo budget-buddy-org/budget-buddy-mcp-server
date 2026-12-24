@@ -7,7 +7,6 @@ import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
-import static org.springframework.security.web.csrf.CsrfFilter.DEFAULT_CSRF_MATCHER;
 import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults;
 
 import java.util.List;
@@ -21,6 +20,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfiguration;
@@ -47,6 +47,7 @@ class SecurityConfig {
         jwt.getAudiences().stream().anyMatch(StringUtils::hasText), "An MCP audience is required");
     var endpoint = transport.getMcpEndpoint();
     var resource = mcp.publicOrigin().resolve(endpoint).toString();
+    var challenge = challenge(mcp, endpoint);
     var mcpPost = withDefaults().matcher(POST, endpoint);
     return http.authorizeHttpRequests(auth ->
             auth.requestMatchers(to(HealthEndpoint.class).withHttpMethod(GET))
@@ -59,18 +60,15 @@ class SecurityConfig {
         .oauth2ResourceServer(oauth ->
             oauth
                 .jwt(Customizer.withDefaults())
-                .authenticationEntryPoint(challenge(mcp, endpoint))
+                .authenticationEntryPoint(challenge)
                 .protectedResourceMetadata(config ->
                     config.protectedResourceMetadataCustomizer(builder ->
                         builder
                             .resource(resource)
                             .authorizationServer(issuer)
                             .tlsClientCertificateBoundAccessTokens(false))))
-        // Let unauthenticated discovery reach the bearer entry point without a CSRF session.
-        .csrf(csrf ->
-            csrf.requireCsrfProtectionMatcher(request ->
-                DEFAULT_CSRF_MATCHER.matches(request)
-                    && (!mcpPost.matches(request) || request.getHeader(AUTHORIZATION) != null)))
+        // A missing bearer token must get a stateless challenge before CSRF creates a session.
+        .addFilterBefore(new McpChallengeFilter(mcpPost, challenge), CsrfFilter.class)
         .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
         .build();
   }
