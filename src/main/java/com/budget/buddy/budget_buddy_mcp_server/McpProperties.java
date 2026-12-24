@@ -26,12 +26,4 @@ record McpProperties(URI publicOrigin) {
                 && LOOPBACK.contains(publicOrigin.getHost())),
         "MCP_PUBLIC_ORIGIN requires HTTPS outside loopback");
   }
-
-  String resource() {
-    return publicOrigin.resolve("/mcp").toString();
-  }
-
-  String metadataUrl() {
-    return publicOrigin.resolve("/.well-known/oauth-protected-resource/mcp").toString();
-  }
 }

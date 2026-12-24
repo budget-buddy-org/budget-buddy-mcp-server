@@ -1,5 +1,12 @@
 package com.budget.buddy.budget_buddy_mcp_server;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.HOST;
+import static org.springframework.http.HttpHeaders.ORIGIN;
+import static org.springframework.http.HttpHeaders.WWW_AUTHENTICATE;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -91,7 +98,7 @@ class ApplicationIntegrationTest {
     for (String suffix : new String[] {"/mcp", ""}) {
       mvc.perform(
               get("/.well-known/oauth-protected-resource" + suffix)
-                  .header("Host", "untrusted.invalid"))
+                  .header(HOST, "untrusted.invalid"))
           .andExpect(status().isOk())
           .andExpect(jsonPath("$.resource").value("https://mcp.example.org/mcp"))
           .andExpect(jsonPath("$.authorization_servers[0]").value("https://issuer.invalid"))
@@ -102,26 +109,27 @@ class ApplicationIntegrationTest {
 
   @Test
   void shouldRejectApiToken() throws Exception {
-    mvc.perform(initialize().header("Authorization", bearer("budget-buddy-api")))
+    mvc.perform(initialize().header(AUTHORIZATION, bearer("budget-buddy-api")))
         .andExpect(status().isUnauthorized())
-        .andExpect(header().string("WWW-Authenticate", Matchers.containsString("invalid_token")));
+        .andExpect(header().string(WWW_AUTHENTICATE, Matchers.containsString("invalid_token")));
   }
 
   @Test
   void shouldRejectAnonymousRequests() throws Exception {
     mvc.perform(initialize())
+        .andExpect(result -> assertNull(result.getRequest().getSession(false)))
         .andExpect(status().isUnauthorized())
         .andExpect(
             header()
                 .string(
-                    "WWW-Authenticate",
+                    WWW_AUTHENTICATE,
                     Matchers.containsString(
                         "resource_metadata=\"https://mcp.example.org/.well-known/oauth-protected-resource/mcp\"")));
   }
 
   @Test
   void shouldInitializeAuthenticatedMcpClient() throws Exception {
-    mvc.perform(initialize().header("Authorization", bearer("budget-buddy-mcp")))
+    mvc.perform(initialize().header(AUTHORIZATION, bearer("budget-buddy-mcp")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.result.serverInfo.name").value("budget-buddy-mcp-server"));
   }
@@ -130,14 +138,14 @@ class ApplicationIntegrationTest {
   void rejectsUntrustedOriginEvenWithValidToken() throws Exception {
     mvc.perform(
             initialize()
-                .header("Origin", "https://untrusted.invalid")
-                .header("Authorization", bearer("budget-buddy-mcp")))
+                .header(ORIGIN, "https://untrusted.invalid")
+                .header(AUTHORIZATION, bearer("budget-buddy-mcp")))
         .andExpect(status().isForbidden());
   }
 
   @Test
   void deniesUnlistedEndpointsEvenWithValidToken() throws Exception {
-    mvc.perform(get("/actuator/env").header("Authorization", bearer("budget-buddy-mcp")))
+    mvc.perform(get("/actuator/env").header(AUTHORIZATION, bearer("budget-buddy-mcp")))
         .andExpect(status().isForbidden());
   }
 
@@ -145,8 +153,7 @@ class ApplicationIntegrationTest {
   void rejectsWrongIssuer() throws Exception {
     mvc.perform(
             initialize()
-                .header(
-                    "Authorization", bearer("budget-buddy-mcp", "https://other.invalid", 300000)))
+                .header(AUTHORIZATION, bearer("budget-buddy-mcp", "https://other.invalid", 300000)))
         .andExpect(status().isUnauthorized());
   }
 
@@ -155,14 +162,14 @@ class ApplicationIntegrationTest {
     mvc.perform(
             initialize()
                 .header(
-                    "Authorization", bearer("budget-buddy-mcp", "https://issuer.invalid", -300000)))
+                    AUTHORIZATION, bearer("budget-buddy-mcp", "https://issuer.invalid", -300000)))
         .andExpect(status().isUnauthorized());
   }
 
   private static MockHttpServletRequestBuilder initialize() {
     return post("/mcp")
-        .contentType("application/json")
-        .accept("application/json", "text/event-stream")
+        .contentType(APPLICATION_JSON)
+        .accept(APPLICATION_JSON, TEXT_EVENT_STREAM)
         .content(
             """
             {"jsonrpc":"2.0","id":1,"method":"initialize","params":{

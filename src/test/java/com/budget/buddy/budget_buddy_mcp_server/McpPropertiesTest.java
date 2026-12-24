@@ -31,7 +31,7 @@ class McpPropertiesTest {
         "http://127.0.0.1:8081",
         "http://[::1]:8081"
       })
-  void resolvesPublicResource(String origin) {
-    assertEquals(origin + "/mcp", new McpProperties(URI.create(origin + "/")).resource());
+  void acceptsPublicOrigin(String origin) {
+    assertEquals(URI.create(origin), new McpProperties(URI.create(origin)).publicOrigin());
   }
 }
