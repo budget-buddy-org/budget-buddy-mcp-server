@@ -34,8 +34,8 @@ class SecurityConfig {
     var issuer = jwt.getIssuerUri();
     Assert.hasText(issuer, "An OAuth issuer is required");
     // Boot skips audience validation when no audiences are configured.
-    Assert.isTrue(
-        jwt.getAudiences().stream().anyMatch(StringUtils::hasText), "An MCP audience is required");
+    var audiences = jwt.getAudiences().stream().filter(StringUtils::hasText).toList();
+    Assert.notEmpty(audiences, "An MCP audience is required");
     var endpoint = transport.getMcpEndpoint();
     var resource = mcp.publicOrigin().resolve(endpoint).toString();
     var mcpPost = withDefaults().matcher(POST, endpoint);
