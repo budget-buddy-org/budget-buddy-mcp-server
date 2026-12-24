@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: budget-buddy-mcp-server
+  ai:
+    mcp:
+      server:
+        name: ${spring.application.name}
+        protocol: STATELESS
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:}
+          audiences: ${OIDC_AUDIENCES:}
+
+mcp:
+  public-origin: ${MCP_PUBLIC_ORIGIN:}
+
+security:
+  cors:
+    allowed-origins:
+      - ${mcp.public-origin}
+    allowed-methods: [ POST ]
+    allowed-headers: [ Authorization, Content-Type, MCP-Protocol-Version ]
+    allow-credentials: false

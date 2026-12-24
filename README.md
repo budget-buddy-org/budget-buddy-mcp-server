@@ -31,7 +31,9 @@ deployment configure the external HTTPS origin, for example
 `https://mcp.example.org`. Use HTTP only for local testing. Spring Boot checks
 that the property is present and parses as a URI. Verify the scheme, host and
 port in deployment configuration and omit credentials, paths, query strings
-and fragments. The origin controls the advertised resource and browser access.
+and fragments. The origin controls the advertised resource and is the default
+allowed browser origin. The `security.cors` block in `application.yaml` applies
+only to the MCP endpoint. It permits POST without browser credentials.
 
 Spring Security derives the challenge URL from the request. At the reverse
 proxy, allow only the public host and strip client-supplied forwarding headers.
@@ -40,7 +42,8 @@ and use `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` only when the serve
 reachable exclusively through that trusted proxy.
 
 Set `OIDC_ISSUER_URI` to the issuer URL and `OIDC_AUDIENCES` to the expected
-MCP audience. Use a distinct audience from the REST API. Start the server
+MCP audience or a comma-separated list. At least one nonblank audience is required.
+Use a distinct audience from the REST API. Start the server
 with `./gradlew bootRun --args='--server.port=8081'` alongside the API.
 Check `http://localhost:8081/actuator/health` for readiness.
 

@@ -1,6 +1,10 @@
 package com.budget.buddy.budget_buddy_mcp_server;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.HOST;
 import static org.springframework.http.HttpHeaders.ORIGIN;
@@ -10,6 +14,7 @@ import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -33,6 +38,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.test.web.servlet.MockMvc;
@@ -141,6 +147,29 @@ class ApplicationIntegrationTest {
     String token = bearer("budget-buddy-mcp").substring("Bearer ".length());
     mvc.perform(initialize().cookie(new Cookie("access_token", token)))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void allowsMcpPreflightWithoutCredentials() throws Exception {
+    mvc.perform(
+            options("/mcp")
+                .header(ORIGIN, "https://mcp.example.org")
+                .header(ACCESS_CONTROL_REQUEST_METHOD, HttpMethod.POST.name())
+                .header(
+                    ACCESS_CONTROL_REQUEST_HEADERS,
+                    "Authorization, Content-Type, MCP-Protocol-Version"))
+        .andExpect(status().isOk())
+        .andExpect(header().string(ACCESS_CONTROL_ALLOW_ORIGIN, "https://mcp.example.org"))
+        .andExpect(header().doesNotExist(ACCESS_CONTROL_ALLOW_CREDENTIALS));
+  }
+
+  @Test
+  void rejectsOtherPreflightMethods() throws Exception {
+    mvc.perform(
+            options("/mcp")
+                .header(ORIGIN, "https://mcp.example.org")
+                .header(ACCESS_CONTROL_REQUEST_METHOD, HttpMethod.DELETE.name()))
+        .andExpect(status().isForbidden());
   }
 
   @Test

@@ -1,16 +1,13 @@
 package com.budget.buddy.budget_buddy_mcp_server;
 
-import static io.modelcontextprotocol.spec.HttpHeaders.PROTOCOL_VERSION;
 import static org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest.to;
-import static org.springframework.http.HttpHeaders.AUTHORIZATION;
-import static org.springframework.http.HttpHeaders.CONTENT_TYPE;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.withDefaults;
 
-import java.util.List;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
@@ -66,12 +63,14 @@ class SecurityConfig {
   }
 
   @Bean
+  @ConfigurationProperties("security.cors")
+  CorsConfiguration corsConfiguration() {
+    return new CorsConfiguration();
+  }
+
+  @Bean
   UrlBasedCorsConfigurationSource corsConfigurationSource(
-      McpProperties mcp, McpServerStreamableHttpProperties transport) {
-    var policy = new CorsConfiguration();
-    policy.setAllowedOrigins(List.of(mcp.publicOrigin().toString()));
-    policy.setAllowedMethods(List.of(POST.name()));
-    policy.setAllowedHeaders(List.of(AUTHORIZATION, CONTENT_TYPE, PROTOCOL_VERSION));
+      CorsConfiguration policy, McpServerStreamableHttpProperties transport) {
     var source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration(transport.getMcpEndpoint(), policy);
     return source;
