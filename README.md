@@ -26,8 +26,11 @@ They require neither a live identity provider nor a database.
 ## Run locally
 
 Set `MCP_PUBLIC_ORIGIN=http://localhost:8081` for local development. For a public
-deployment use the external HTTPS origin without a path. This required setting
-keeps discovery URLs independent of request headers.
+deployment configure the external HTTPS origin, for example
+`https://mcp.example.org`. Use HTTP only for local testing. Spring Boot checks
+that the property is present and parses as a URI. Verify the scheme, host and
+port in deployment configuration and omit credentials, paths, query strings
+and fragments. The origin controls both discovery URLs and browser access.
 
 Set `OIDC_ISSUER_URI` to the issuer URL and `OIDC_AUDIENCES` to the expected
 MCP audience. Use a distinct audience from the REST API. Start the server
