@@ -8,6 +8,7 @@ import static org.springframework.http.HttpHeaders.WWW_AUTHENTICATE;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -22,6 +23,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.proc.SingleKeyJWSKeySelector;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import jakarta.servlet.http.Cookie;
 import java.util.Date;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -122,6 +126,21 @@ class ApplicationIntegrationTest {
                     WWW_AUTHENTICATE,
                     Matchers.containsString(
                         "resource_metadata=\"http://localhost/.well-known/oauth-protected-resource\"")));
+  }
+
+  @Test
+  void rejectsSessionAuthenticationWithoutBearerHeader() throws Exception {
+    var user = new TestingAuthenticationToken("user", null, "ROLE_USER");
+    mvc.perform(
+            initialize().sessionAttr(SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(user)))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void rejectsValidAccessTokenInCookie() throws Exception {
+    String token = bearer("budget-buddy-mcp").substring("Bearer ".length());
+    mvc.perform(initialize().cookie(new Cookie("access_token", token)))
+        .andExpect(status().isUnauthorized());
   }
 
   @Test

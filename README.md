@@ -68,6 +68,11 @@ Add delegated API access and tool-specific scope checks before exposing
 financial data. The contracts JAR supplies MVC interfaces
 and models. An outbound API client still needs to be implemented.
 
+Only POST requests to the configured MCP endpoint are exempt from CSRF token
+checks. This lets anonymous clients receive the OAuth challenge without a
+session. Authentication requires an explicit bearer header. Revisit this
+exemption before enabling cookies, sessions or other browser-managed credentials.
+
 ## CI and releases
 
 The GitHub Actions workflows use the same pinned Budget Buddy workflows as

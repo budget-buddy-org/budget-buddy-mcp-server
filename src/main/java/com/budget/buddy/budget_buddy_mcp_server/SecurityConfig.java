@@ -19,7 +19,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfiguration;
@@ -60,8 +59,8 @@ class SecurityConfig {
                             .resource(resource)
                             .authorizationServer(issuer)
                             .tlsClientCertificateBoundAccessTokens(false))))
-        // A missing bearer token must get a stateless challenge before CSRF creates a session.
-        .addFilterBefore(new McpChallengeFilter(mcpPost), CsrfFilter.class)
+        // Only this stateless, bearer-only POST needs an anonymous OAuth challenge.
+        .csrf(csrf -> csrf.ignoringRequestMatchers(mcpPost))
         .sessionManagement(session -> session.sessionCreationPolicy(STATELESS))
         .build();
   }
