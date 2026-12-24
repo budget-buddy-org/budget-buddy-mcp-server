@@ -20,19 +20,43 @@ Run `./gradlew spotlessApply` to format Java sources. Refresh dependency locks
 after dependency changes with `./gradlew dependencies --write-locks --no-configuration-cache`.
 
 Use `src/test` for unit tests and `src/integrationTest` for Spring integration
-tests. The handshake tests use MockMvc and a simulated JWT principal.
+tests. The handshake tests use MockMvc and signed JWTs verified against a local test JWKS endpoint.
 They require neither a live identity provider nor a database.
 
 ## Run locally
+
+Set `MCP_PUBLIC_ORIGIN=http://localhost:8081` for local development. For a public
+deployment use the external HTTPS origin without a path. This required setting
+keeps discovery URLs independent of request headers.
 
 Set `OIDC_ISSUER_URI` to the issuer URL and `OIDC_AUDIENCES` to the expected
 MCP audience. Use a distinct audience from the REST API. Start the server
 with `./gradlew bootRun --args='--server.port=8081'` alongside the API.
 Check `http://localhost:8081/actuator/health` for readiness.
 
-Before connecting external clients, verify OAuth discovery and client registration
-with the selected provider. Add delegated API access and tool-specific scope
-checks before exposing financial data. The contracts JAR supplies MVC interfaces
+## Connect an OAuth client
+
+1. Register the client with the configured issuer using its exact redirect URI
+   and authorization code flow with PKCE (S256). Configure the provider to
+   issue JWT access tokens for the MCP audience. Use the public MCP URL as
+   the audience when supported. The issuer handles login and registration.
+2. Configure a Streamable HTTP client with the registered client ID and
+   `http://localhost:8081/mcp` (use the public HTTPS URL remotely).
+3. Check discovery with the commands below. The anonymous POST should return
+   401 with a Bearer challenge pointing to the second URL. The JSON should
+   identify the MCP URL and issuer. The root metadata URL without the final
+   `/mcp` also works. Forward both paths through any reverse proxy.
+
+```sh
+curl -i -X POST http://localhost:8081/mcp
+curl -i http://localhost:8081/.well-known/oauth-protected-resource/mcp
+```
+
+Complete login in the client. It should retry initialization with the access
+token in the Authorization header and show `budget-buddy-mcp-server`.
+
+Add delegated API access and tool-specific scope checks before exposing
+financial data. The contracts JAR supplies MVC interfaces
 and models. An outbound API client still needs to be implemented.
 
 ## CI and releases

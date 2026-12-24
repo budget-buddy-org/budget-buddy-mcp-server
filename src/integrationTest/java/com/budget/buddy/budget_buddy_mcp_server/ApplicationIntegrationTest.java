@@ -1,35 +1,119 @@
 package com.budget.buddy.budget_buddy_mcp_server;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.nimbusds.jose.*;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.*;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.*;
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
 import org.hamcrest.Matchers;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @SpringBootTest(
-    properties = {"OIDC_ISSUER_URI=https://issuer.invalid", "OIDC_AUDIENCES=budget-buddy-mcp"})
+    properties = {
+      "MCP_PUBLIC_ORIGIN=https://mcp.example.org",
+      "OIDC_ISSUER_URI=https://issuer.invalid",
+      "OIDC_AUDIENCES=budget-buddy-mcp"
+    })
 @AutoConfigureMockMvc
 class ApplicationIntegrationTest {
   @Autowired private MockMvc mvc;
+
+  private static HttpServer server;
+  private static RSAKey key;
+
+  @DynamicPropertySource
+  static void keys(DynamicPropertyRegistry registry) throws Exception {
+    key = new RSAKeyGenerator(2048).keyID("test").generate();
+    byte[] body = new JWKSet(key.toPublicJWK()).toString().getBytes(StandardCharsets.UTF_8);
+    server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/keys",
+        exchange -> {
+          try (exchange) {
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+          }
+        });
+    server.start();
+    registry.add(
+        "spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
+        () -> "http://127.0.0.1:" + server.getAddress().getPort() + "/keys");
+  }
+
+  @AfterAll
+  static void stopKeys() {
+    server.stop(0);
+  }
+
+  private static String bearer(String audience) throws Exception {
+    var token =
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
+            new JWTClaimsSet.Builder()
+                .subject("user")
+                .issuer("https://issuer.invalid")
+                .audience(audience)
+                .expirationTime(new Date(System.currentTimeMillis() + 300000))
+                .build());
+    token.sign(new RSASSASigner(key));
+    return "Bearer " + token.serialize();
+  }
+
+  @Test
+  void shouldDiscoverIssuer() throws Exception {
+    for (String suffix : new String[] {"/mcp", ""}) {
+      mvc.perform(
+              get("/.well-known/oauth-protected-resource" + suffix)
+                  .header("Host", "untrusted.invalid"))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.resource").value("https://mcp.example.org/mcp"))
+          .andExpect(jsonPath("$.authorization_servers[0]").value("https://issuer.invalid"))
+          .andExpect(jsonPath("$.bearer_methods_supported[0]").value("header"))
+          .andExpect(jsonPath("$.tls_client_certificate_bound_access_tokens").value(false));
+    }
+  }
+
+  @Test
+  void shouldRejectApiToken() throws Exception {
+    mvc.perform(initialize().header("Authorization", bearer("budget-buddy-api")))
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().string("WWW-Authenticate", Matchers.containsString("invalid_token")));
+  }
 
   @Test
   void shouldRejectAnonymousRequests() throws Exception {
     mvc.perform(initialize())
         .andExpect(status().isUnauthorized())
-        .andExpect(header().string("WWW-Authenticate", Matchers.startsWith("Bearer")));
+        .andExpect(
+            header()
+                .string(
+                    "WWW-Authenticate",
+                    Matchers.containsString(
+                        "resource_metadata=\"https://mcp.example.org/.well-known/oauth-protected-resource/mcp\"")));
   }
 
   @Test
   void shouldInitializeAuthenticatedMcpClient() throws Exception {
-    mvc.perform(initialize().with(jwt()))
+    mvc.perform(initialize().header("Authorization", bearer("budget-buddy-mcp")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.result.serverInfo.name").value("budget-buddy-mcp-server"));
   }
