@@ -6,11 +6,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.nimbusds.jose.*;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.jwk.*;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
-import com.nimbusds.jwt.*;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -65,14 +68,19 @@ class ApplicationIntegrationTest {
   }
 
   private static String bearer(String audience) throws Exception {
+    return bearer(audience, "https://issuer.invalid", 300000);
+  }
+
+  private static String bearer(String audience, String issuer, long lifetimeMillis)
+      throws Exception {
     var token =
         new SignedJWT(
             new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(),
             new JWTClaimsSet.Builder()
                 .subject("user")
-                .issuer("https://issuer.invalid")
+                .issuer(issuer)
                 .audience(audience)
-                .expirationTime(new Date(System.currentTimeMillis() + 300000))
+                .expirationTime(new Date(System.currentTimeMillis() + lifetimeMillis))
                 .build());
     token.sign(new RSASSASigner(key));
     return "Bearer " + token.serialize();
@@ -116,6 +124,39 @@ class ApplicationIntegrationTest {
     mvc.perform(initialize().header("Authorization", bearer("budget-buddy-mcp")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.result.serverInfo.name").value("budget-buddy-mcp-server"));
+  }
+
+  @Test
+  void rejectsUntrustedOriginEvenWithValidToken() throws Exception {
+    mvc.perform(
+            initialize()
+                .header("Origin", "https://untrusted.invalid")
+                .header("Authorization", bearer("budget-buddy-mcp")))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void deniesUnlistedEndpointsEvenWithValidToken() throws Exception {
+    mvc.perform(get("/actuator/env").header("Authorization", bearer("budget-buddy-mcp")))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void rejectsWrongIssuer() throws Exception {
+    mvc.perform(
+            initialize()
+                .header(
+                    "Authorization", bearer("budget-buddy-mcp", "https://other.invalid", 300000)))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void rejectsExpiredToken() throws Exception {
+    mvc.perform(
+            initialize()
+                .header(
+                    "Authorization", bearer("budget-buddy-mcp", "https://issuer.invalid", -300000)))
+        .andExpect(status().isUnauthorized());
   }
 
   private static MockHttpServletRequestBuilder initialize() {
