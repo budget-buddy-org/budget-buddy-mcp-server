@@ -27,8 +27,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.springframework.security.authorization.AuthorizationDecision;
-import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.oauth2.client.endpoint.NimbusJwtClientAuthenticationParametersConverter;
 import org.springframework.security.oauth2.client.endpoint.RestClientTokenExchangeTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.TokenExchangeGrantRequest;
@@ -43,7 +41,6 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.client.RestClient;
@@ -72,16 +69,9 @@ class ReadToolsConfig {
         List.of(
             new JwtAudienceValidator(settings.apiAudience()),
             new JwtClaimValidator<List<String>>(AUD, allowedAudiences::containsAll),
+            new JwtClaimValidator<>(CLIENT_ID, settings.callerClientId()::equals),
             new JwtClaimValidator<String>(SUB, StringUtils::hasText),
             new JwtClaimValidator<>(EXP, Objects::nonNull)));
-  }
-
-  @Bean
-  AuthorizationManager<RequestAuthorizationContext> mcpAccess(Settings settings) {
-    return (authentication, request) ->
-        new AuthorizationDecision(
-            authentication.get() instanceof JwtAuthenticationToken jwt
-                && settings.callerClientId().equals(jwt.getToken().getClaimAsString(CLIENT_ID)));
   }
 
   @Bean
