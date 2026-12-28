@@ -356,6 +356,8 @@ class ReadToolsIntegrationTest {
                 "exchange",
                 "api"),
             signedToken(apiKey, Instant.now().minusSeconds(300), "alice", "exchange", "api"),
+            apiToken("alice", "chatgpt", "api"),
+            apiToken("alice", null, "api"),
             apiToken("alice", "other", "api"),
             apiToken("alice", "exchange", "mcp"),
             input,
