@@ -57,8 +57,11 @@ class ApplicationIntegrationTest {
   @Autowired private MockMvc mvc;
 
   @Test
-  void delegationDisabledByDefault(@Autowired ObjectProvider<BudgetBuddyClient> client) {
-    assertNull(client.getIfAvailable());
+  void readToolsDisabledByDefault(
+      @Autowired ObjectProvider<CategoryTools> categories,
+      @Autowired ObjectProvider<TransactionTools> transactions) {
+    assertNull(categories.getIfAvailable());
+    assertNull(transactions.getIfAvailable());
   }
 
   @Autowired private RSAKey key;

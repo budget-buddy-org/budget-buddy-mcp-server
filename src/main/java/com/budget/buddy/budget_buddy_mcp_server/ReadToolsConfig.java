@@ -97,6 +97,16 @@ class ReadToolsConfig {
   }
 
   @Bean
+  CategoryTools categoryTools(BudgetBuddyClient client) {
+    return new CategoryTools(client);
+  }
+
+  @Bean
+  TransactionTools transactionTools(BudgetBuddyClient client) {
+    return new TransactionTools(client);
+  }
+
+  @Bean
   BudgetBuddyClient budgetBuddyClient(
       Settings settings,
       ClientRegistrationRepository registrations,

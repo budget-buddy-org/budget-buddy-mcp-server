@@ -2,8 +2,32 @@
 
 Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateless
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
-The optional `mcp-read` profile configures delegated API access.
-This server does not register financial tools yet.
+The optional `mcp-read` profile registers seven read-only tools. It is
+disabled by default. See [delegated reads](#delegated-reads) for the
+current ZITADEL limitation.
+
+## Read-only tools
+
+| Tool | Budget Buddy GET route | Arguments |
+|---|---|---|
+| `list_categories` | `/v1/categories` | Optional `page`, `size` |
+| `get_category` | `/v1/categories/{categoryId}` | `categoryId` (UUID) |
+| `get_categories_summary` | `/v1/categories/summary` | `month`, `currency` |
+| `list_transactions` | `/v1/transactions` | Optional `page`, `size`, `query`, `amountMin`, `amountMax`, `categoryId`, `start`, `end`, `type`, `sort` |
+| `get_transaction` | `/v1/transactions/{transactionId}` | `transactionId` (UUID) |
+| `get_transactions_summary` | `/v1/transactions/summary` | `month`, `currency` |
+| `get_transactions_summary_trend` | `/v1/transactions/summary/trend` | `from`, `to`, `currency` |
+
+Pages start at 0. The API defaults to 20 items and allows up to 200 per page.
+Transaction dates use `YYYY-MM-DD` with inclusive bounds. Use `INCOME` or
+`EXPENSE` for `type` and `asc` or `desc` for date order. Amounts use minor
+currency units. A missing budget or description is omitted from tool results.
+
+Summaries use `YYYY-MM` and one uppercase currency code, for example `EUR`.
+Other currencies contribute only to exclusion counts. Trends return a
+`months` array of up to 24 consecutive months, inclusive, oldest first.
+All seven tools return structured data. The API determines ownership from
+the authenticated identity. MCP exposes no write or account operations.
 
 ## Build and test
 
@@ -73,9 +97,9 @@ checks. This lets anonymous clients receive the OAuth challenge without a
 session. Authentication requires an explicit bearer header. Revisit this
 exemption before enabling cookies, sessions or other browser-managed credentials.
 
-## Enable delegated reads
+## Delegated reads
 
-Delegation is disabled by default. Each API read uses Spring Security's
+The tools are disabled by default. Each call uses Spring Security's
 [token exchange client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html)
 to obtain a separate JWT for the same subject. The API receives only that JWT.
 There is no shared user token cache or service-account fallback.
