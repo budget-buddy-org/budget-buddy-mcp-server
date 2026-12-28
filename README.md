@@ -104,11 +104,16 @@ The tools are disabled by default. Each call uses Spring Security's
 to obtain a separate JWT for the same subject. The API receives only that JWT.
 There is no shared user token cache or service-account fallback.
 
-**Enforce API client permissions before requesting the API audience.**
-The API must deny the public caller even with a valid API audience and
-restrict the exchange client to the intended reads. Verify both before
-adding `urn:zitadel:iam:org:project:id:<API_AUDIENCE>:aud` to the caller's
-base scopes. Keep the two resource servers' configured audiences distinct.
+**Deploy API client validation before requesting the API audience.**
+Set the API's `OIDC_ALLOWED_CLIENT_IDS` to the web and confidential exchange
+client IDs. Verify the API returns 401 for a public caller's token even when
+it has the API audience. Only then add
+`urn:zitadel:iam:org:project:id:<API_AUDIENCE>:aud` to the caller's base
+scopes. Keep the two resource servers' configured audiences distinct.
+
+Both approved clients have the user's normal API permissions, including
+writes and account operations. MCP limits reads to the GET routes it exposes.
+Treat exchanged tokens as sensitive credentials with full user access.
 
 [ZITADEL token exchange](https://zitadel.com/docs/guides/integrate/token-exchange)
 narrows the caller's audiences. With this profile enabled, the incoming JWT

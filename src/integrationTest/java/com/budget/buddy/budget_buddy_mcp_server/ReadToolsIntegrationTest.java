@@ -488,7 +488,7 @@ class ReadToolsIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"create_category", "delete_transaction"})
+  @ValueSource(strings = {"create_category", "update_transaction", "delete_transaction"})
   void unregisteredToolsCannotReachTheApi(String tool) throws Exception {
     rpc(token("alice", "chatgpt", "mcp", "api"), CALL.replace("list_categories", tool))
         .andExpect(jsonPath("$.error").exists());
@@ -538,6 +538,8 @@ class ReadToolsIntegrationTest {
                 "exchange",
                 "api"),
             signedToken(apiKey, Instant.now().minusSeconds(300), "alice", "exchange", "api"),
+            apiToken("alice", "chatgpt", "api"),
+            apiToken("alice", null, "api"),
             apiToken("alice", "other", "api"),
             apiToken("alice", "exchange", "mcp"),
             input,
