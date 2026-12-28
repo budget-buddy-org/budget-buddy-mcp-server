@@ -198,7 +198,7 @@ class ReadToolsIntegrationTest {
   void listsOnlyReadOnlyCategoryAndTransactionTools() throws Exception {
     var response =
         rpc(
-                token("alice", "chatgpt", "chatgpt", "mcp"),
+                token("alice", "chatgpt", "chatgpt", "mcp", "api"),
                 """
                 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                 """)
@@ -490,7 +490,7 @@ class ReadToolsIntegrationTest {
   @ParameterizedTest
   @ValueSource(strings = {"create_category", "delete_transaction"})
   void unregisteredToolsCannotReachTheApi(String tool) throws Exception {
-    rpc(token("alice", "chatgpt", "mcp"), CALL.replace("list_categories", tool))
+    rpc(token("alice", "chatgpt", "mcp", "api"), CALL.replace("list_categories", tool))
         .andExpect(jsonPath("$.error").exists());
   }
 

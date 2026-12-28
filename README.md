@@ -4,7 +4,7 @@ Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateles
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
 The optional `mcp-read` profile registers seven read-only tools. It is
 disabled by default. See [delegated reads](#delegated-reads) for the
-current ZITADEL limitation.
+API authorization prerequisites.
 
 ## Read-only tools
 
