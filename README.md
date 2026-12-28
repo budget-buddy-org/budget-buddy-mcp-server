@@ -104,12 +104,17 @@ The tools are disabled by default. Each call uses Spring Security's
 to obtain a separate JWT for the same subject. The API receives only that JWT.
 There is no shared user token cache or service-account fallback.
 
-**Deployment is blocked for the current ZITADEL setup.** The incoming JWT
-must target MCP and the exchanged JWT must target the existing API. With
-only a subject token, [ZITADEL token exchange](https://zitadel.com/docs/guides/integrate/token-exchange)
-can narrow the audience but cannot add the API audience. Keep the profile
-off until the issuer can grant separate API access. Never forward the
-incoming token or add the MCP audience to the API.
+**Enforce API client permissions before requesting the API audience.**
+The API must deny the public caller even with a valid API audience and
+restrict the exchange client to the intended reads. Verify both before
+adding `urn:zitadel:iam:org:project:id:<API_AUDIENCE>:aud` to the caller's
+base scopes. Keep the two resource servers' configured audiences distinct.
+
+[ZITADEL token exchange](https://zitadel.com/docs/guides/integrate/token-exchange)
+narrows the caller's audiences. With this profile enabled, the incoming JWT
+must contain both the MCP and API audiences. Only the caller's own client ID
+is also allowed. The exchanged JWT must contain only the API audience, the
+same subject and the exchange client ID. Never forward the original token.
 
 | Setting | Purpose |
 |---|---|

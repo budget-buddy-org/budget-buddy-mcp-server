@@ -294,7 +294,7 @@ class ReadToolsIntegrationTest {
 
   private ResultActions read(String subject, String tool, String args, String path, String response)
       throws Exception {
-    var input = token(subject, "chatgpt", "mcp");
+    var input = token(subject, "chatgpt", "mcp", "api", "chatgpt");
     var output = apiToken(subject, "exchange", "api");
     expectExchange(input, output);
     server
@@ -497,17 +497,22 @@ class ReadToolsIntegrationTest {
   @Test
   void rejectsExchangedAndUnapprovedClientsAtMcpEndpoint() throws Exception {
     for (var client : List.of("exchange", "other", "web")) {
-      mvc.perform(request(token("alice", client, "mcp"), CALL)).andExpect(status().isForbidden());
+      mvc.perform(request(token("alice", client, "mcp", "api"), CALL))
+          .andExpect(status().isForbidden());
     }
   }
 
   @Test
   void rejectsWrongAudienceOrBlankSubjectBeforeExchange() throws Exception {
-    mvc.perform(request(token("alice", "chatgpt", "mcp", "api"), CALL))
+    mvc.perform(request(token("alice", "chatgpt", "mcp"), CALL))
         .andExpect(status().isUnauthorized());
+    mvc.perform(request(token("alice", "chatgpt", "mcp", "api", "other"), CALL))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(request(token("alice", "chatgpt"), CALL)).andExpect(status().isUnauthorized());
     mvc.perform(request(token("alice", "chatgpt", "api"), CALL))
         .andExpect(status().isUnauthorized());
-    mvc.perform(request(token(" ", "chatgpt", "mcp"), CALL)).andExpect(status().isUnauthorized());
+    mvc.perform(request(token(" ", "chatgpt", "mcp", "api"), CALL))
+        .andExpect(status().isUnauthorized());
   }
 
   @Test
@@ -521,7 +526,7 @@ class ReadToolsIntegrationTest {
 
   @Test
   void rejectsUnboundOrOverprivilegedResponsesBeforeApiCall() throws Exception {
-    var input = token("alice", "chatgpt", "mcp");
+    var input = token("alice", "chatgpt", "mcp", "api");
     for (var output :
         List.of(
             apiToken("bob", "exchange", "api"),
@@ -549,13 +554,13 @@ class ReadToolsIntegrationTest {
   void cannotUseArgumentsToReplaceTheAuthenticatedClient() throws Exception {
     var injected =
         CALL.replace("\"arguments\":{}", "\"arguments\":{\"userId\":\"bob\",\"context\":{}}");
-    mvc.perform(request(token("alice", "exchange", "mcp"), injected))
+    mvc.perform(request(token("alice", "exchange", "mcp", "api"), injected))
         .andExpect(status().isForbidden());
   }
 
   @Test
   void hidesProviderAndApiErrors() throws Exception {
-    var input = token("alice", "chatgpt", "mcp");
+    var input = token("alice", "chatgpt", "mcp", "api");
     var output = apiToken("alice", "exchange", "api");
     server.expect(requestTo(TOKEN_URI)).andRespond(withBadRequest().body("private failure"));
     expectExchange(input, output);

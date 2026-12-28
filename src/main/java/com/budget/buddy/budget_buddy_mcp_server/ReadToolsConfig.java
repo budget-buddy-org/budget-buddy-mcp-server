@@ -37,6 +37,7 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoders;
@@ -65,9 +66,11 @@ class ReadToolsConfig {
 
   @Bean
   OAuth2TokenValidator<Jwt> requiredApiClaims(Settings settings) {
-    var allowedAudiences = List.of(settings.audience(), settings.callerClientId());
+    var allowedAudiences =
+        List.of(settings.audience(), settings.apiAudience(), settings.callerClientId());
     return new DelegatingOAuth2TokenValidator<>(
         List.of(
+            new JwtAudienceValidator(settings.apiAudience()),
             new JwtClaimValidator<List<String>>(AUD, allowedAudiences::containsAll),
             new JwtClaimValidator<String>(SUB, StringUtils::hasText),
             new JwtClaimValidator<>(EXP, Objects::nonNull)));
