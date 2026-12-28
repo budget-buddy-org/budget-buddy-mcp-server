@@ -314,9 +314,11 @@ class ReadToolsIntegrationTest {
 
   @Test
   void rejectsExchangedAndUnapprovedClientsAtMcpEndpoint() throws Exception {
+    mvc.perform(request(token("alice", null, "mcp", "api"), CALL))
+        .andExpect(status().isUnauthorized());
     for (var client : List.of("exchange", "other", "web")) {
       mvc.perform(request(token("alice", client, "mcp", "api"), CALL))
-          .andExpect(status().isForbidden());
+          .andExpect(status().isUnauthorized());
     }
   }
 
@@ -375,7 +377,7 @@ class ReadToolsIntegrationTest {
     var injected =
         CALL.replace("\"arguments\":{}", "\"arguments\":{\"userId\":\"bob\",\"context\":{}}");
     mvc.perform(request(token("alice", "exchange", "mcp", "api"), injected))
-        .andExpect(status().isForbidden());
+        .andExpect(status().isUnauthorized());
   }
 
   @Test
