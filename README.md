@@ -2,7 +2,8 @@
 
 Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateless
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
-No financial tools or downstream API calls are registered yet.
+The optional `mcp-read` profile configures delegated API access.
+This server does not register financial tools yet.
 
 ## Build and test
 
@@ -67,14 +68,43 @@ curl -i http://localhost:8081/.well-known/oauth-protected-resource
 Complete login in the client. It should retry initialization with the access
 token in the Authorization header and show `budget-buddy-mcp-server`.
 
-Add delegated API access and tool-specific scope checks before exposing
-financial data. The contracts JAR supplies MVC interfaces
-and models. An outbound API client still needs to be implemented.
-
 Only POST requests to the configured MCP endpoint are exempt from CSRF token
 checks. This lets anonymous clients receive the OAuth challenge without a
 session. Authentication requires an explicit bearer header. Revisit this
 exemption before enabling cookies, sessions or other browser-managed credentials.
+
+## Enable delegated reads
+
+Delegation is disabled by default. Each API read uses Spring Security's
+[token exchange client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html)
+to obtain a separate JWT for the same subject. The API receives only that JWT.
+There is no shared user token cache or service-account fallback.
+
+Both clients belong to the existing **Budget Buddy MCP** project. With the
+`mcp-read` profile active, the server checks the signed `client_id` on
+every MCP request. Only the configured ChatGPT client can call MCP. Only
+the exchange client can use the MCP project audience at the API.
+
+1. Keep the ChatGPT application's PKCE login and callback. Use its client ID for
+   `MCP_CALLER_CLIENT_ID`. Include the MCP project audience scope
+   `urn:zitadel:iam:org:project:id:<mcp-project-id>:aud` in the base scopes.
+2. Use a separate **MCP Server** application with **Token Exchange** and
+   **Private Key JWT**. Set `MCP_EXCHANGE_CLIENT_ID` and mount its application
+   key JSON read-only at `MCP_EXCHANGE_KEY_FILE`. Keep the key outside source control.
+3. Enable `mcp-read` on the API first. Configure both client IDs and
+   `MCP_OIDC_AUDIENCE` there. Keep the regular API audiences unchanged.
+4. On MCP, set `OIDC_AUDIENCES` to the single MCP project ID, `OIDC_ISSUER_URI`
+   to the HTTPS ZITADEL issuer and `MCP_API_ORIGIN` to the trusted HTTPS API
+   origin. Enable `mcp-read` alongside existing profiles.
+
+Spring Security signs each exchange request using
+[`private_key_jwt`](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/client-authentication.html).
+The assertion audience is the [ZITADEL issuer](https://zitadel.com/docs/apis/openidoauth/authn-methods).
+The service reads the key at startup. To rotate it, mount the new file, restart
+MCP and verify a successful exchange before revoking the old key.
+
+To disable access, disable the exchange client and remove the profile from MCP
+first, then from the API. Retain the MCP audience scope for normal login.
 
 ## CI and releases
 

@@ -32,6 +32,7 @@ import jakarta.servlet.http.Cookie;
 import java.util.Date;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.JwkSetUriJwtDecoderBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,6 +55,11 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 class ApplicationIntegrationTest {
   @Autowired private MockMvc mvc;
+
+  @Test
+  void delegationDisabledByDefault(@Autowired ObjectProvider<BudgetBuddyClient> client) {
+    assertNull(client.getIfAvailable());
+  }
 
   @Autowired private RSAKey key;
 

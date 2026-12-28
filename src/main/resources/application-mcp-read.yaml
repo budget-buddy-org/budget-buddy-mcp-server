@@ -1,0 +1,26 @@
+spring:
+  http:
+    clients:
+      redirects: dont-follow
+      connect-timeout: 3s
+      read-timeout: 5s
+  security:
+    oauth2:
+      client:
+        registration:
+          budget-buddy:
+            client-id: ${MCP_EXCHANGE_CLIENT_ID:}
+            authorization-grant-type: urn:ietf:params:oauth:grant-type:token-exchange
+            client-authentication-method: private_key_jwt
+            scope: urn:zitadel:iam:org:project:id:${mcp.read.audience}:aud
+        provider:
+          budget-buddy:
+            token-uri: ${mcp.read.issuer}/oauth/v2/token
+
+mcp:
+  read:
+    issuer: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}
+    audience: ${spring.security.oauth2.resourceserver.jwt.audiences}
+    caller-client-id: ${MCP_CALLER_CLIENT_ID:}
+    key-file: ${MCP_EXCHANGE_KEY_FILE:}
+    api-origin: ${MCP_API_ORIGIN:}
