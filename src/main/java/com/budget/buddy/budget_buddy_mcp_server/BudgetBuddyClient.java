@@ -16,7 +16,7 @@ record BudgetBuddyClient(ApiTokenExchange exchange, RestClient api) {
           .headers(headers -> headers.setBearerAuth(token))
           .retrieve()
           .requiredBody(type);
-    } catch (RuntimeException failure) {
+    } catch (RuntimeException _) {
       // Spring AI exposes the root cause in tool errors. Never propagate OAuth or API response
       // bodies.
       throw new IllegalStateException("Could not retrieve the requested Budget Buddy data.");

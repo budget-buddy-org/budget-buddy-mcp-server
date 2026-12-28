@@ -12,7 +12,6 @@ spring:
             client-id: ${MCP_EXCHANGE_CLIENT_ID:}
             authorization-grant-type: urn:ietf:params:oauth:grant-type:token-exchange
             client-authentication-method: private_key_jwt
-            scope: urn:zitadel:iam:org:project:id:${mcp.read.audience}:aud
         provider:
           budget-buddy:
             token-uri: ${mcp.read.issuer}/oauth/v2/token
@@ -23,4 +22,5 @@ mcp:
     audience: ${spring.security.oauth2.resourceserver.jwt.audiences}
     caller-client-id: ${MCP_CALLER_CLIENT_ID:}
     key-file: ${MCP_EXCHANGE_KEY_FILE:}
+    api-audience: ${MCP_API_AUDIENCE:}
     api-origin: ${MCP_API_ORIGIN:}

@@ -28,7 +28,8 @@ record ApiTokenExchange(
     var token = client.getTokenResponse(request).getAccessToken().getTokenValue();
 
     var delegated = decoder.decode(token);
-    if (!registration.getClientId().equals(delegated.getClaimAsString(CLIENT_ID))
+    if (delegated.getExpiresAt() == null
+        || !registration.getClientId().equals(delegated.getClaimAsString(CLIENT_ID))
         || !List.of(audience).equals(delegated.getAudience())
         || !Objects.equals(caller.getSubject(), delegated.getSubject())) {
       throw new AccessDeniedException("Invalid API delegation");

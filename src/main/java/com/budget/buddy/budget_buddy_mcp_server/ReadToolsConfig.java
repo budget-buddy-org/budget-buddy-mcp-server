@@ -21,6 +21,7 @@ import java.util.Objects;
 import org.hibernate.validator.constraints.URL;
 import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStatelessServerTransport;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -38,6 +39,8 @@ import org.springframework.security.oauth2.core.http.converter.OAuth2AccessToken
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.SupplierJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.util.StringUtils;
@@ -57,6 +60,7 @@ class ReadToolsConfig {
       @NotBlank @Pattern(regexp = "[^,\\s]+") String audience,
       @NotBlank String callerClientId,
       @NotNull Path keyFile,
+      @NotBlank @Pattern(regexp = "[^,\\s]+") String apiAudience,
       @NotBlank @URL(protocol = "https") String apiOrigin) {}
 
   @Bean
@@ -86,17 +90,26 @@ class ReadToolsConfig {
         });
   }
 
+  // Keep the API decoder separate from Boot's inbound MCP audience validation.
+  @Bean(defaultCandidate = false)
+  JwtDecoder apiJwtDecoder(Settings settings) {
+    return new SupplierJwtDecoder(() -> JwtDecoders.fromIssuerLocation(settings.issuer()));
+  }
+
   @Bean
   BudgetBuddyClient budgetBuddyClient(
       Settings settings,
       ClientRegistrationRepository registrations,
       RestClient.Builder builder,
-      JwtDecoder decoder,
+      @Qualifier("apiJwtDecoder") JwtDecoder decoder,
       ObjectMapper mapper) {
     var registration = Objects.requireNonNull(registrations.findByRegistrationId("budget-buddy"));
     if (registration.getClientId().equals(settings.callerClientId())
         || !PRIVATE_KEY_JWT.equals(registration.getClientAuthenticationMethod())) {
       throw new IllegalStateException("API exchange requires a separate Private Key JWT client");
+    }
+    if (List.of(settings.audience(), settings.callerClientId()).contains(settings.apiAudience())) {
+      throw new IllegalStateException("API and MCP audiences must be distinct");
     }
     builder.defaultStatusHandler(
         status -> !status.is2xxSuccessful(),
@@ -107,7 +120,7 @@ class ReadToolsConfig {
     var exchange = exchangeClient(settings, builder.clone(), key);
     var api = builder.baseUrl(settings.apiOrigin()).build();
     return new BudgetBuddyClient(
-        new ApiTokenExchange(settings.audience(), registration, exchange, decoder), api);
+        new ApiTokenExchange(settings.apiAudience(), registration, exchange, decoder), api);
   }
 
   private static RestClientTokenExchangeTokenResponseClient exchangeClient(
@@ -126,7 +139,7 @@ class ReadToolsConfig {
                 converters.addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
             .build());
     exchange.setParametersCustomizer(parameters -> {
-      parameters.set(AUDIENCE, settings.audience());
+      parameters.set(AUDIENCE, settings.apiAudience());
       parameters.set(REQUESTED_TOKEN_TYPE, TokenTypeURI.JWT.toString());
     });
     return exchange;

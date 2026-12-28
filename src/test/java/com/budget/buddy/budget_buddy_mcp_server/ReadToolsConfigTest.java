@@ -1,6 +1,9 @@
 package com.budget.buddy.budget_buddy_mcp_server;
 
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -14,6 +17,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoders;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,15 +26,46 @@ class ReadToolsConfigTest {
   @TempDir Path directory;
   private final JsonMapper mapper = JsonMapper.builder().build();
 
-  @ParameterizedTest
-  @CsvSource({"chatgpt,private_key_jwt", "exchange,client_secret_basic", "exchange,none"})
-  void requiresSeparatePrivateKeyClient(String clientId, String method) {
+  @Test
+  void discoversApiSigningKeysOnlyWhenDecodingTheFirstExchange() {
     var settings =
         new ReadToolsConfig.Settings(
             "https://issuer.invalid",
             "mcp",
             "chatgpt",
             directory.resolve("key.json"),
+            "api",
+            "https://api.invalid");
+    try (var discovery = mockStatic(JwtDecoders.class)) {
+      var decoder = mock(JwtDecoder.class);
+      discovery.when(() -> JwtDecoders.fromIssuerLocation(settings.issuer())).thenReturn(decoder);
+      var apiDecoder = new ReadToolsConfig().apiJwtDecoder(settings);
+      discovery.verifyNoInteractions();
+      apiDecoder.decode("first");
+      apiDecoder.decode("second");
+      discovery.verify(() -> JwtDecoders.fromIssuerLocation(settings.issuer()));
+      verify(decoder).decode("first");
+      verify(decoder).decode("second");
+    }
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "chatgpt,private_key_jwt,api,separate Private Key JWT client",
+    "exchange,client_secret_basic,api,separate Private Key JWT client",
+    "exchange,none,api,separate Private Key JWT client",
+    "exchange,private_key_jwt,mcp,audiences must be distinct",
+    "exchange,private_key_jwt,chatgpt,audiences must be distinct"
+  })
+  void requiresSeparateClientAndAudience(
+      String clientId, String method, String apiAudience, String error) {
+    var settings =
+        new ReadToolsConfig.Settings(
+            "https://issuer.invalid",
+            "mcp",
+            "chatgpt",
+            directory.resolve("key.json"),
+            apiAudience,
             "https://api.invalid");
     var registration =
         ClientRegistration.withRegistrationId("budget-buddy")
@@ -50,7 +86,7 @@ class ReadToolsConfigTest {
                       throw new AssertionError("Unexpected token decoding");
                     },
                     mapper))
-        .withMessageContaining("separate Private Key JWT client");
+        .withMessageContaining(error);
   }
 
   @ParameterizedTest

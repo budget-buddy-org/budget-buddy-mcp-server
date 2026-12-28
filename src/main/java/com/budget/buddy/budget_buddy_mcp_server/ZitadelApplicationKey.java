@@ -27,7 +27,7 @@ final class ZitadelApplicationKey {
             .keyID(keyId)
             .build();
       }
-    } catch (RuntimeException ignored) {
+    } catch (RuntimeException _) {
       // JSON and PEM parser diagnostics can include private key material in startup logs.
     }
     throw new IllegalStateException(

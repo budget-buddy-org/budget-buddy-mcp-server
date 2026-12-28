@@ -50,9 +50,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.match.MockRestRequestMatchers;
 import org.springframework.test.web.servlet.MockMvc;
@@ -71,6 +75,7 @@ import tools.jackson.databind.json.JsonMapper;
       "OIDC_AUDIENCES=mcp",
       "MCP_CALLER_CLIENT_ID=chatgpt",
       "MCP_EXCHANGE_CLIENT_ID=exchange",
+      "MCP_API_AUDIENCE=api",
       "MCP_API_ORIGIN=https://api.invalid",
       "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.invalid/keys"
     })
@@ -80,10 +85,12 @@ import tools.jackson.databind.json.JsonMapper;
 class ReadToolsIntegrationTest {
   @TempDir static Path directory;
   private static RSAKey clientKey;
+  private static RSAKey apiKey;
   private final Set<String> assertionIds = new HashSet<>();
 
   @DynamicPropertySource
   static void applicationKey(DynamicPropertyRegistry registry) throws Exception {
+    apiKey = new RSAKeyGenerator(2048).generate();
     clientKey = new RSAKeyGenerator(2048).keyID("test-signing-key").generate();
     var file = directory.resolve("application.json");
     var pem =
@@ -146,6 +153,15 @@ class ReadToolsIntegrationTest {
     }
   }
 
+  @TestBean(name = "apiJwtDecoder")
+  private JwtDecoder apiDecoder;
+
+  private static JwtDecoder apiDecoder() throws Exception {
+    var decoder = NimbusJwtDecoder.withPublicKey(apiKey.toRSAPublicKey()).build();
+    decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("https://issuer.invalid"));
+    return decoder;
+  }
+
   @Autowired private RSAKey key;
   @Autowired private MockMvc mvc;
   @Autowired private MockRestServiceServer server;
@@ -163,6 +179,10 @@ class ReadToolsIntegrationTest {
     return signedToken(key, Instant.now().plusSeconds(120), sub, client, audiences);
   }
 
+  private String apiToken(String sub, String client, String... audiences) throws Exception {
+    return signedToken(apiKey, Instant.now().plusSeconds(120), sub, client, audiences);
+  }
+
   private static String signedToken(
       RSAKey signingKey, Instant expiresAt, String sub, String client, String... audiences)
       throws Exception {
@@ -174,7 +194,7 @@ class ReadToolsIntegrationTest {
                 .issuer("https://issuer.invalid")
                 .audience(List.of(audiences))
                 .claim("client_id", client)
-                .expirationTime(Date.from(expiresAt))
+                .expirationTime(expiresAt == null ? null : Date.from(expiresAt))
                 .build());
     jwt.sign(new RSASSASigner(signingKey));
     return jwt.serialize();
@@ -198,8 +218,7 @@ class ReadToolsIntegrationTest {
     form.add("requested_token_type", "urn:ietf:params:oauth:token-type:jwt");
     form.add("subject_token_type", "urn:ietf:params:oauth:token-type:access_token");
     form.add("subject_token", input);
-    form.add("audience", "mcp");
-    form.add("scope", "urn:zitadel:iam:org:project:id:mcp:aud");
+    form.add("audience", "api");
     form.add("client_id", "exchange");
     form.add("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
     server
@@ -252,7 +271,7 @@ class ReadToolsIntegrationTest {
   private ResultActions read(String subject, String tool, String args, String path, String response)
       throws Exception {
     var input = token(subject, "chatgpt", "mcp");
-    var output = token(subject, "exchange", "mcp");
+    var output = apiToken(subject, "exchange", "api");
     expectExchange(input, output);
     server
         .expect(requestTo(API + path))
@@ -323,18 +342,20 @@ class ReadToolsIntegrationTest {
     var input = token("alice", "chatgpt", "mcp");
     for (var output :
         List.of(
-            token("bob", "exchange", "mcp"),
+            apiToken("bob", "exchange", "api"),
+            signedToken(apiKey, null, "alice", "exchange", "api"),
             signedToken(
                 new RSAKeyGenerator(2048).generate(),
                 Instant.now().plusSeconds(120),
                 "alice",
                 "exchange",
-                "mcp"),
-            signedToken(key, Instant.now().minusSeconds(300), "alice", "exchange", "mcp"),
-            token("alice", "other", "mcp"),
+                "api"),
+            signedToken(apiKey, Instant.now().minusSeconds(300), "alice", "exchange", "api"),
+            apiToken("alice", "other", "api"),
+            apiToken("alice", "exchange", "mcp"),
             input,
-            token("alice", "exchange", "mcp", "chatgpt"),
-            token("alice", "exchange", "mcp", "api"),
+            apiToken("alice", "exchange", "mcp", "chatgpt"),
+            apiToken("alice", "exchange", "mcp", "api"),
             "invalid")) {
       expectExchange(input, output);
       rpc(input, CALL).andExpect(jsonPath("$.result.isError").value(true));
@@ -353,7 +374,7 @@ class ReadToolsIntegrationTest {
   @Test
   void hidesProviderAndApiErrors() throws Exception {
     var input = token("alice", "chatgpt", "mcp");
-    var output = token("alice", "exchange", "mcp");
+    var output = apiToken("alice", "exchange", "api");
     server.expect(requestTo(TOKEN_URI)).andRespond(withBadRequest().body("private failure"));
     expectExchange(input, output);
     server.expect(requestTo(CATEGORIES)).andRespond(withServerError().body("private failure"));
