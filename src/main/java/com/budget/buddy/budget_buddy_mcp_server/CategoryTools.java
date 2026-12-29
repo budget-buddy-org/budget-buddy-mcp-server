@@ -1,0 +1,86 @@
+package com.budget.buddy.budget_buddy_mcp_server;
+
+import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_GET_CATEGORIES_SUMMARY;
+import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_GET_CATEGORY;
+import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_LIST_CATEGORIES;
+
+import com.budget.buddy.budget_buddy_contracts.generated.model.Category;
+import com.budget.buddy.budget_buddy_contracts.generated.model.CategorySpendingSummary;
+import com.budget.buddy.budget_buddy_contracts.generated.model.PaginatedCategories;
+import io.modelcontextprotocol.common.McpTransportContext;
+import java.util.Optional;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpTool.McpAnnotations;
+import org.springframework.ai.mcp.annotation.McpToolParam;
+
+record CategoryTools(BudgetBuddyClient client) {
+  @McpTool(
+      name = "list_categories",
+      description =
+          "List your categories by name, including IDs and monthly budgets in minor units.",
+      generateOutputSchema = true,
+      annotations =
+          @McpAnnotations(
+              readOnlyHint = true,
+              destructiveHint = false,
+              idempotentHint = true,
+              openWorldHint = false))
+  public PaginatedCategories listCategories(
+      McpTransportContext context,
+      @McpToolParam(required = false, description = "Zero-based page, default 0")
+          @Nullable Integer page,
+      @McpToolParam(required = false, description = "Page size, 1–200, default 20")
+          @Nullable Integer size) {
+    return client.get(
+        context,
+        PaginatedCategories.class,
+        uri ->
+            uri.path(PATH_LIST_CATEGORIES)
+                .queryParamIfPresent("page", Optional.ofNullable(page))
+                .queryParamIfPresent("size", Optional.ofNullable(size))
+                .build());
+  }
+
+  @McpTool(
+      name = "get_category",
+      description =
+          "Get one of your categories by ID, including its monthly budget in minor units.",
+      generateOutputSchema = true,
+      annotations =
+          @McpAnnotations(
+              readOnlyHint = true,
+              destructiveHint = false,
+              idempotentHint = true,
+              openWorldHint = false))
+  public Category getCategory(McpTransportContext context, UUID categoryId) {
+    return client.get(
+        context, Category.class, uri -> uri.path(PATH_GET_CATEGORY).build(categoryId));
+  }
+
+  @McpTool(
+      name = "get_categories_summary",
+      description =
+          "Get monthly expenses and budgets by category, including categories with zero spending. Amounts are in minor units. Other currencies are counted separately.",
+      generateOutputSchema = true,
+      annotations =
+          @McpAnnotations(
+              readOnlyHint = true,
+              destructiveHint = false,
+              idempotentHint = true,
+              openWorldHint = false))
+  public CategorySpendingSummary getCategoriesSummary(
+      McpTransportContext context,
+      @McpToolParam(description = "Calendar month (YYYY-MM)") String month,
+      @McpToolParam(description = "Uppercase ISO 4217 currency code") String currency) {
+    return client.get(
+        context,
+        CategorySpendingSummary.class,
+        uri ->
+            uri.path(PATH_GET_CATEGORIES_SUMMARY)
+                .queryParam("month", "{month}")
+                .queryParam("currency", "{currency}")
+                .build(month, currency));
+  }
+}

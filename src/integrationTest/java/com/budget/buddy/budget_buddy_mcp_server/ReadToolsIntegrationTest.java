@@ -16,8 +16,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi;
-import com.budget.buddy.budget_buddy_contracts.generated.model.PaginatedCategories;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -27,17 +25,18 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import io.modelcontextprotocol.common.McpTransportContext;
 import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.mcp.annotation.McpTool;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -57,6 +56,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.json.JsonMapper;
 
 class ReadToolsIntegrationTest extends McpIntegrationTest {
   private static RSAKey apiKey;
@@ -69,24 +69,8 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
       {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_categories","arguments":{}}}
       """;
 
-  // Test-only tool to exercise authentication across the stateless MCP transport.
-  record TestRead(BudgetBuddyClient client) {
-    @McpTool(name = "list_categories", generateOutputSchema = true)
-    public PaginatedCategories read(McpTransportContext context) {
-      return client.get(
-          context,
-          PaginatedCategories.class,
-          uri -> uri.path(CategoriesApi.PATH_LIST_CATEGORIES).build());
-    }
-  }
-
   @TestConfiguration(proxyBeanMethods = false)
   static class Upstreams {
-    @Bean
-    TestRead testRead(BudgetBuddyClient client) {
-      return new TestRead(client);
-    }
-
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
@@ -157,6 +141,48 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
 
   private ResultActions rpc(String caller, String body) throws Exception {
     return mvc.perform(request(caller, body)).andExpect(status().isOk());
+  }
+
+  @Test
+  void listsOnlyReadOnlyCategoryAndTransactionTools() throws Exception {
+    var response =
+        rpc(
+                token("alice", "chatgpt", "chatgpt", "mcp", "api"),
+                """
+                {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
+                """)
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    var tools = JsonMapper.builder().build().readTree(response).path("result").path("tools");
+    var required =
+        Map.of(
+            "list_categories", List.<String>of(),
+            "get_category", List.of("categoryId"),
+            "get_categories_summary", List.of("month", "currency"),
+            "list_transactions", List.<String>of(),
+            "get_transaction", List.of("transactionId"),
+            "get_transactions_summary", List.of("month", "currency"),
+            "get_transactions_summary_trend", List.of("from", "to", "currency"));
+    assertThat(tools.size()).isEqualTo(required.size());
+    var names = new HashSet<String>();
+    for (var tool : tools) {
+      var name = tool.path("name").asString();
+      assertThat(names.add(name)).isTrue();
+      assertThat(required).containsKey(name);
+      var hints = tool.path("annotations");
+      assertThat(hints.path("readOnlyHint").asBoolean()).isTrue();
+      assertThat(hints.path("destructiveHint").asBoolean()).isFalse();
+      assertThat(hints.path("idempotentHint").asBoolean()).isTrue();
+      assertThat(hints.path("openWorldHint").asBoolean()).isFalse();
+      var schema = tool.path("inputSchema");
+      assertThat(schema.path("properties").propertyNames())
+          .doesNotContain("userId", "token", "context", "url");
+      assertThat(schema.path("required").values().stream().map(n -> n.asString()).toList())
+          .as(name)
+          .containsExactlyInAnyOrderElementsOf(required.get(name));
+      assertThat(tool.path("outputSchema").path("type").asString()).isEqualTo("object");
+    }
   }
 
   private void expectExchange(String input, String output) {
@@ -257,6 +283,164 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
           .andExpect(jsonPath("$.result.structuredContent.items[0].id").value(id))
           .andExpect(jsonPath("$.result.structuredContent.items[0].monthlyBudget").value(15000));
     }
+  }
+
+  @Test
+  void readsCategoryDetailsAndPaginatedCategories() throws Exception {
+    var id = UUID.randomUUID();
+    read(
+            "alice",
+            "list_categories",
+            """
+            {"page":1,"size":10}
+            """,
+            "categories?page=1&size=10",
+            """
+            {"items":[],"meta":{"page":1,"size":10,"total":2}}
+            """)
+        .andExpect(jsonPath("$.result.structuredContent.meta.total").value(2));
+    read(
+            "alice",
+            "get_category",
+            """
+            {"categoryId":"%s"}
+            """
+                .formatted(id),
+            "categories/" + id,
+            """
+            {"id":"%s","name":"Food","monthlyBudget":null}
+            """
+                .formatted(id))
+        .andExpect(jsonPath("$.result.structuredContent.name").value("Food"));
+  }
+
+  @Test
+  void getsCategorySpendingInMinorUnits() throws Exception {
+    read(
+            "alice",
+            "get_categories_summary",
+            """
+            {"month":"2026-03","currency":"EUR"}
+            """,
+            "categories/summary?month=2026-03&currency=EUR",
+            """
+            {"month":"2026-03","currency":"EUR","items":[{"categoryId":"%s","categoryName":"Food",
+            "monthlyBudget":null,"spent":1850,"transactionCount":1,"excludedTransactionCount":2}]}
+            """
+                .formatted(UUID.randomUUID()))
+        .andExpect(jsonPath("$.result.structuredContent.items[0].spent").value(1850))
+        .andExpect(
+            jsonPath("$.result.structuredContent.items[0].excludedTransactionCount").value(2));
+  }
+
+  @Test
+  void listsTransactionsWithApiDefaultsAndAllFiltersAndGetsOneById() throws Exception {
+    var category = UUID.randomUUID();
+    var id = UUID.randomUUID();
+    var transaction =
+        """
+        {"id":"%s","categoryId":"%s","amount":1299,"type":"EXPENSE","date":"2026-03-05","currency":"EUR","description":"Coffee"}
+        """
+            .formatted(id, category);
+    var page =
+        """
+        {"items":[%s],"meta":{"page":0,"size":20,"total":1}}
+        """
+            .formatted(transaction);
+    read("alice", "list_transactions", "{}", "transactions", page)
+        .andExpect(jsonPath("$.result.structuredContent.items[0].amount").value(1299));
+    read(
+            "alice",
+            "list_transactions",
+            """
+            {"page":0,"size":20,"query":"A+B & {food}","amountMin":1,"amountMax":5000,"categoryId":"%s",
+            "start":"2026-03-01","end":"2026-03-31","type":"EXPENSE","sort":"asc"}
+            """
+                .formatted(category),
+            "transactions?page=0&size=20&amountMin=1&amountMax=5000&categoryId="
+                + category
+                + "&start=2026-03-01&end=2026-03-31&type=EXPENSE&query=A%2BB%20%26%20%7Bfood%7D&sort=asc",
+            page)
+        .andExpect(jsonPath("$.result.structuredContent.items[0].date").value("2026-03-05"));
+    read(
+            "alice",
+            "get_transaction",
+            """
+            {"transactionId":"%s"}
+            """
+                .formatted(id),
+            "transactions/" + id,
+            transaction)
+        .andExpect(jsonPath("$.result.structuredContent.id").value(id.toString()));
+  }
+
+  @Test
+  void omitsAbsentOptionalFieldsAndKeepsZeroBudgets() throws Exception {
+    var id = UUID.randomUUID();
+    read(
+            "alice",
+            "list_categories",
+            "{}",
+            "categories",
+            """
+            {"items":[{"id":"%s","name":"Travel","monthlyBudget":null},{"id":"%s","name":"Food","monthlyBudget":0}],
+             "meta":{"page":0,"size":20,"total":2}}
+            """
+                .formatted(UUID.randomUUID(), id))
+        .andExpect(
+            jsonPath("$.result.structuredContent.items[0].monthlyBudget").doesNotHaveJsonPath())
+        .andExpect(jsonPath("$.result.structuredContent.items[1].monthlyBudget").value(0));
+    read(
+            "alice",
+            "list_transactions",
+            "{}",
+            "transactions",
+            """
+            {"items":[{"id":"%s","categoryId":"%s","date":"2026-03-05","currency":"EUR","amount":900,
+            "type":"EXPENSE","description":null}],"meta":{"page":0,"size":20,"total":1}}
+            """
+                .formatted(UUID.randomUUID(), id))
+        .andExpect(
+            jsonPath("$.result.structuredContent.items[0].description").doesNotHaveJsonPath());
+  }
+
+  @Test
+  void readsMonthlySummaryAndOrderedTrend() throws Exception {
+    var summary =
+        """
+        {"month":"2026-03","currency":"EUR","income":0,"expense":1299,"balance":-1299,
+         "incomeCount":0,"expenseCount":1,"excludedTransactionCount":1}
+        """;
+    read(
+            "alice",
+            "get_transactions_summary",
+            """
+            {"month":"2026-03","currency":"EUR"}
+            """,
+            "transactions/summary?month=2026-03&currency=EUR",
+            summary)
+        .andExpect(jsonPath("$.result.structuredContent.balance").value(-1299));
+    read(
+            "alice",
+            "get_transactions_summary_trend",
+            """
+            {"from":"2026-02","to":"2026-03","currency":"EUR"}
+            """,
+            "transactions/summary/trend?from=2026-02&to=2026-03&currency=EUR",
+            """
+            [{"month":"2026-02","currency":"EUR","income":0,"expense":0,"balance":0,
+            "incomeCount":0,"expenseCount":0,"excludedTransactionCount":0},%s]
+            """
+                .formatted(summary))
+        .andExpect(jsonPath("$.result.structuredContent.months[0].month").value("2026-02"))
+        .andExpect(jsonPath("$.result.structuredContent.months[1].expense").value(1299));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"create_category", "update_transaction", "delete_transaction"})
+  void unregisteredToolsCannotReachTheApi(String tool) throws Exception {
+    rpc(token("alice", "chatgpt", "mcp", "api"), CALL.replace("list_categories", tool))
+        .andExpect(jsonPath("$.error").exists());
   }
 
   @Test
