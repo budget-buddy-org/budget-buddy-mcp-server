@@ -106,7 +106,7 @@ class ReadToolsConfig {
   }
 
   @Bean
-  BudgetBuddyClient budgetBuddyClient(
+  ApiTokenExchange apiTokenExchange(
       McpProperties settings,
       ClientRegistration registration,
       RestClient.Builder builder,
@@ -120,14 +120,24 @@ class ReadToolsConfig {
                 new JwtIssuerValidator(settings.issuer()),
                 new JwtClaimValidator<>(CLIENT_ID, registration.getClientId()::equals),
                 new JwtClaimValidator<>(AUD, List.of(settings.apiAudience())::equals))));
-    builder.defaultStatusHandler(
-        status -> !status.is2xxSuccessful(),
-        (request, response) -> {
-          throw new RestClientException("API request failed");
-        });
-    var exchange = exchangeClient(settings, builder.clone());
-    var api = builder.baseUrl(settings.apiOrigin()).build();
-    return new BudgetBuddyClient(new ApiTokenExchange(registration, exchange, decoder), api);
+    return new ApiTokenExchange(registration, exchangeClient(settings, upstream(builder)), decoder);
+  }
+
+  @Bean
+  BudgetBuddyClient budgetBuddyClient(
+      McpProperties settings, ApiTokenExchange tokenExchange, RestClient.Builder builder) {
+    var api = upstream(builder).baseUrl(settings.apiOrigin()).build();
+    return new BudgetBuddyClient(tokenExchange, api);
+  }
+
+  private static RestClient.Builder upstream(RestClient.Builder builder) {
+    return builder
+        .clone()
+        .defaultStatusHandler(
+            status -> !status.is2xxSuccessful(),
+            (request, response) -> {
+              throw new RestClientException("API request failed");
+            });
   }
 
   static RSAKey signingKey(Path file) {

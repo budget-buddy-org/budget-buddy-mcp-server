@@ -7,13 +7,21 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriBuilder;
 
-record BudgetBuddyClient(ApiTokenExchange exchange, RestClient api) {
+final class BudgetBuddyClient {
+  private final ApiTokenExchange tokenExchange;
+  private final RestClient api;
+
+  BudgetBuddyClient(ApiTokenExchange tokenExchange, RestClient api) {
+    this.tokenExchange = tokenExchange;
+    this.api = api;
+  }
+
   <T> T get(McpTransportContext context, Class<T> type, Function<UriBuilder, URI> uri) {
     try {
-      var token = exchange.exchange((Jwt) context.get(Jwt.class.getName()));
+      var token = tokenExchange.exchange((Jwt) context.get(Jwt.class.getName()));
       return api.get()
           .uri(uri)
-          .headers(headers -> headers.setBearerAuth(token))
+          .headers(headers -> headers.setBearerAuth(token.getTokenValue()))
           .retrieve()
           .requiredBody(type);
     } catch (RuntimeException _) {
