@@ -10,6 +10,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -42,7 +43,9 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -322,6 +325,39 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
         CALL.replace("\"arguments\":{}", "\"arguments\":{\"userId\":\"bob\",\"context\":{}}");
     mvc.perform(request(token("alice", "exchange", "mcp", "api"), injected))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void exchangesTheValidatedCallerForAnApiJwt(
+      @Autowired ApiTokenExchange tokenExchange, @Autowired JwtDecoder callerDecoder)
+      throws Exception {
+    var input = token("alice", "chatgpt", "mcp", "api");
+    var output = apiToken("alice", "exchange", "api");
+    expectExchange(input, output);
+
+    var delegated = tokenExchange.exchange(callerDecoder.decode(input));
+
+    assertThat(delegated.getTokenValue()).isEqualTo(output);
+    assertThat(delegated.getSubject()).isEqualTo("alice");
+    assertThat(delegated.getAudience()).containsExactly("api");
+  }
+
+  @Test
+  void rejectsRedirectsEvenWithAValidApiResponseBody() throws Exception {
+    var input = token("alice", "chatgpt", "mcp", "api");
+    expectExchange(input, apiToken("alice", "exchange", "api"));
+    server
+        .expect(requestTo(CATEGORIES))
+        .andRespond(
+            withStatus(HttpStatus.TEMPORARY_REDIRECT)
+                .header(HttpHeaders.LOCATION, "https://other.invalid/")
+                .contentType(APPLICATION_JSON)
+                .body(
+                    """
+                    {"items":[],"meta":{"page":0,"size":20,"total":0}}
+                    """));
+
+    rpc(input, CALL).andExpect(jsonPath("$.result.isError").value(true));
   }
 
   @Test

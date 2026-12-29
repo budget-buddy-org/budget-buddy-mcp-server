@@ -7,12 +7,21 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
-record ApiTokenExchange(
-    ClientRegistration registration,
-    OAuth2AccessTokenResponseClient<TokenExchangeGrantRequest> client,
-    JwtDecoder decoder) {
+final class ApiTokenExchange {
+  private final ClientRegistration registration;
+  private final OAuth2AccessTokenResponseClient<TokenExchangeGrantRequest> client;
+  private final JwtDecoder decoder;
 
-  String exchange(Jwt caller) {
+  ApiTokenExchange(
+      ClientRegistration registration,
+      OAuth2AccessTokenResponseClient<TokenExchangeGrantRequest> client,
+      JwtDecoder decoder) {
+    this.registration = registration;
+    this.client = client;
+    this.decoder = decoder;
+  }
+
+  Jwt exchange(Jwt caller) {
     var request = new TokenExchangeGrantRequest(registration, caller, null);
     var token = client.getTokenResponse(request).getAccessToken().getTokenValue();
 
@@ -20,6 +29,6 @@ record ApiTokenExchange(
     if (!caller.getSubject().equals(delegated.getSubject())) {
       throw new AccessDeniedException("Invalid API delegation");
     }
-    return token;
+    return delegated;
   }
 }
