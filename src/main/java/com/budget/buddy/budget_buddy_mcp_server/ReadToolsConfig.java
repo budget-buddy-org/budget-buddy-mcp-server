@@ -100,10 +100,8 @@ class ReadToolsConfig {
     if (List.of(settings.audience(), settings.callerClientId()).contains(settings.apiAudience())) {
       throw new IllegalStateException("API and MCP audiences must be distinct");
     }
-    var provider = registration.getProviderDetails();
-    if (!provider.getTokenUri().startsWith("https://")
-        || !Objects.requireNonNullElse(provider.getJwkSetUri(), "").startsWith("https://")) {
-      throw new IllegalStateException("Exchange requires HTTPS token and signing key endpoints");
+    if (!registration.getProviderDetails().getTokenUri().startsWith("https://")) {
+      throw new IllegalStateException("Exchange requires an HTTPS token endpoint");
     }
     return registration;
   }
@@ -111,7 +109,11 @@ class ReadToolsConfig {
   // Boot's resource server decoder validates the incoming token against the MCP audience.
   @Bean(defaultCandidate = false)
   NimbusJwtDecoder apiJwtDecoder(ClientRegistration registration) {
-    return NimbusJwtDecoder.withJwkSetUri(registration.getProviderDetails().getJwkSetUri()).build();
+    var jwkSetUri = registration.getProviderDetails().getJwkSetUri();
+    if (jwkSetUri == null || !jwkSetUri.startsWith("https://")) {
+      throw new IllegalStateException("Exchange requires an HTTPS signing key endpoint");
+    }
+    return NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
   }
 
   @Bean

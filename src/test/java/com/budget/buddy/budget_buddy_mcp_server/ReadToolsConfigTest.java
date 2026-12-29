@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.oauth2.client.endpoint.TokenExchangeGrantRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -48,13 +50,18 @@ class ReadToolsConfigTest {
   }
 
   @ParameterizedTest
-  @CsvSource({
-    "http://issuer.invalid/token,https://issuer.invalid/keys",
-    "https://issuer.invalid/token,http://issuer.invalid/keys",
-    "https://issuer.invalid/token,"
-  })
-  void rejectsUntrustedEndpoints(String token, String keys) {
-    var registration = client().tokenUri(token).jwkSetUri(keys).build();
+  @NullSource
+  @ValueSource(strings = "http://issuer.invalid/keys")
+  void requiresSecureSigningKeys(String keys) {
+    var registration = client().jwkSetUri(keys).build();
+    assertThatIllegalStateException()
+        .isThrownBy(() -> config.apiJwtDecoder(registration))
+        .withMessageContaining("HTTPS");
+  }
+
+  @Test
+  void requiresSecureTokenEndpoint() {
+    var registration = client().tokenUri("http://issuer.invalid/token").build();
     assertThatIllegalStateException()
         .isThrownBy(() -> config.exchangeRegistration(settings("api"), id -> registration))
         .withMessageContaining("HTTPS");
