@@ -2,7 +2,8 @@
 
 Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateless
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
-No financial tools or downstream API calls are registered yet.
+The server requires [delegated API access](#delegated-reads) at startup.
+Financial tools are added separately.
 
 ## Build and test
 
@@ -41,9 +42,8 @@ If TLS terminates there, have the proxy set `X-Forwarded-Host` and `X-Forwarded-
 and use `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` only when the server is
 reachable exclusively through that trusted proxy.
 
-Set `OIDC_ISSUER_URI` to the issuer URL and `OIDC_AUDIENCES` to the expected
-MCP audience or a comma-separated list. At least one nonblank audience is required.
-Use a distinct audience from the REST API. Start the server
+Set the [delegated access settings](#delegated-reads) below. Spring Boot
+validates configuration at startup. Start the server
 with `./gradlew bootRun --args='--server.port=8081'` alongside the API.
 Check `http://localhost:8081/actuator/health` for readiness.
 
@@ -51,7 +51,7 @@ Check `http://localhost:8081/actuator/health` for readiness.
 
 1. Register the client with the configured issuer using its exact redirect URI
    and authorization code flow with PKCE (S256). Configure the provider to
-   issue JWT access tokens for the MCP audience. Use the public MCP URL as
+   issue JWT access tokens for both the MCP and API audiences. Use the public MCP URL as
    the audience when supported. The issuer handles login and registration.
 2. Configure a Streamable HTTP client with the registered client ID and
    `http://localhost:8081/mcp` (use the public HTTPS URL remotely).
@@ -67,14 +67,55 @@ curl -i http://localhost:8081/.well-known/oauth-protected-resource
 Complete login in the client. It should retry initialization with the access
 token in the Authorization header and show `budget-buddy-mcp-server`.
 
-Add delegated API access and tool-specific scope checks before exposing
-financial data. The contracts JAR supplies MVC interfaces
-and models. An outbound API client still needs to be implemented.
-
 Only POST requests to the configured MCP endpoint are exempt from CSRF token
 checks. This lets anonymous clients receive the OAuth challenge without a
 session. Authentication requires an explicit bearer header. Revisit this
 exemption before enabling cookies, sessions or other browser-managed credentials.
+
+## Delegated reads
+
+Each API read uses Spring Security's
+[token exchange client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html)
+to obtain a separate JWT for the same subject. The API receives only that JWT.
+There is no shared user token cache or service-account fallback.
+
+**Deploy API client validation before requesting the API audience.**
+Set the API's `OIDC_ALLOWED_CLIENT_IDS` to the web and confidential exchange
+client IDs. Verify the API returns 401 for a public caller's token even when
+it has the API audience. Only then configure the public caller to request
+both audiences using the issuer's supported scopes or resource settings.
+Keep the two resource servers' configured audiences distinct.
+
+Both approved clients have the user's normal API permissions, including
+writes and account operations. MCP limits reads to the GET routes it exposes.
+Treat exchanged tokens as sensitive credentials with full user access.
+
+Use an issuer that supports OAuth 2.0
+token exchange (RFC 8693), Private Key JWT and signed JWT access tokens.
+Spring Boot discovers the token endpoint and signing keys from the issuer
+metadata at startup. The incoming JWT must contain both the MCP and API
+audiences. The caller's own client ID is the only allowed extra audience.
+The exchanged JWT must contain only the API audience, the same subject and
+the exchange client ID. Never forward the original token.
+
+| Setting | Purpose |
+|---|---|
+| `OIDC_ISSUER_URI` | HTTPS issuer URL used for discovery and token validation |
+| `OIDC_AUDIENCES` | Single MCP audience accepted from the caller |
+| `MCP_CALLER_CLIENT_ID` | Public OAuth client using PKCE |
+| `MCP_EXCHANGE_CLIENT_ID` | Separate confidential client using Private Key JWT |
+| `MCP_EXCHANGE_KEY_FILE` | Read-only path to a private RSA JWK with a `kid`, outside source control |
+| `MCP_EXCHANGE_ASSERTION_AUDIENCE` | Optional client assertion audience. Spring defaults to the token endpoint. Set to the issuer URL if required. |
+| `MCP_API_AUDIENCE` | Distinct audience required on the exchanged token |
+| `MCP_API_ORIGIN` | Trusted HTTPS origin of the API |
+
+Register the matching public key with the exchange client. Mount a single
+private JSON Web Key (RFC 7517). Convert any vendor-specific key export
+offline before deployment. Keep the original key ID and never commit the key.
+
+The tests use generated keys and simulate the issuer and API. They check
+the request and token validation independently of live issuer policy.
+The client only sends GET requests. The API applies its normal permissions.
 
 ## CI and releases
 

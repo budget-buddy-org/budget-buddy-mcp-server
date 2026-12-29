@@ -11,21 +11,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(
+@TestPropertySource(
     properties = {
-      "MCP_PUBLIC_ORIGIN=https://mcp.example.org/",
-      "OIDC_ISSUER_URI=https://issuer.invalid",
-      "OIDC_AUDIENCES=budget-buddy-mcp",
       "spring.ai.mcp.server.streamable-http.mcp-endpoint=/custom/tools",
       "server.request.header.forwarded.strategy=framework",
       "management.endpoints.web.base-path=/manage"
     })
-@AutoConfigureMockMvc
-class ConfiguredPathsIntegrationTest {
+class ConfiguredPathsIntegrationTest extends McpIntegrationTest {
   @Autowired private MockMvc mvc;
 
   @Test

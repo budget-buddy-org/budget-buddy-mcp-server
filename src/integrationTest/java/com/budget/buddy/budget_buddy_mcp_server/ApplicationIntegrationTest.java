@@ -25,72 +25,42 @@ import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
-import com.nimbusds.jose.proc.SingleKeyJWSKeySelector;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.servlet.http.Cookie;
 import java.util.Date;
+import java.util.List;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.security.oauth2.server.resource.autoconfigure.JwkSetUriJwtDecoderBuilderCustomizer;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-@SpringBootTest(
-    properties = {
-      "MCP_PUBLIC_ORIGIN=https://mcp.example.org",
-      "OIDC_ISSUER_URI=https://issuer.invalid",
-      "OIDC_AUDIENCES=budget-buddy-mcp",
-      "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.invalid/keys"
-    })
-@AutoConfigureMockMvc
-class ApplicationIntegrationTest {
+class ApplicationIntegrationTest extends McpIntegrationTest {
   @Autowired private MockMvc mvc;
 
   @Autowired private RSAKey key;
 
-  @TestConfiguration(proxyBeanMethods = false)
-  static class SigningKeys {
-    @Bean
-    RSAKey signingKey() throws Exception {
-      return new RSAKeyGenerator(2048).keyID("test").generate();
-    }
+  private static final List<String> AUDIENCES = List.of("mcp", "api");
 
-    @Bean
-    JwkSetUriJwtDecoderBuilderCustomizer testKeys(RSAKey key) throws Exception {
-      var publicKey = key.toRSAPublicKey();
-      return builder ->
-          builder.jwtProcessorCustomizer(processor ->
-              processor.setJWSKeySelector(
-                  new SingleKeyJWSKeySelector<>(JWSAlgorithm.RS256, publicKey)));
-    }
-  }
-
-  private String bearer(String audience) throws Exception {
-    return bearer(audience, "https://issuer.invalid", 300000);
-  }
-
-  private String bearer(String audience, String issuer, long lifetimeMillis) throws Exception {
-    return bearer(audience, issuer, lifetimeMillis, key);
+  private String bearer() throws Exception {
+    return bearer(AUDIENCES, "https://issuer.invalid", 300000, key);
   }
 
   private static String bearer(
-      String audience, String issuer, long lifetimeMillis, RSAKey signingKey) throws Exception {
+      List<String> audiences, String issuer, long lifetimeMillis, RSAKey signingKey)
+      throws Exception {
     var token =
         new SignedJWT(
             new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build(),
             new JWTClaimsSet.Builder()
                 .subject("user")
                 .issuer(issuer)
-                .audience(audience)
+                .audience(audiences)
+                .claim("client_id", "chatgpt")
                 .expirationTime(new Date(System.currentTimeMillis() + lifetimeMillis))
                 .build());
     token.sign(new RSASSASigner(signingKey));
@@ -113,7 +83,10 @@ class ApplicationIntegrationTest {
 
   @Test
   void shouldRejectApiToken() throws Exception {
-    mvc.perform(initialize().header(AUTHORIZATION, bearer("budget-buddy-api")))
+    mvc.perform(
+            initialize()
+                .header(
+                    AUTHORIZATION, bearer(List.of("api"), "https://issuer.invalid", 300000, key)))
         .andExpect(status().isUnauthorized())
         .andExpect(header().string(WWW_AUTHENTICATE, Matchers.containsString("invalid_token")));
   }
@@ -144,7 +117,7 @@ class ApplicationIntegrationTest {
 
   @Test
   void rejectsValidAccessTokenInCookie() throws Exception {
-    String token = bearer("budget-buddy-mcp").substring("Bearer ".length());
+    String token = bearer().substring("Bearer ".length());
     mvc.perform(initialize().cookie(new Cookie("access_token", token)))
         .andExpect(status().isUnauthorized());
   }
@@ -185,7 +158,7 @@ class ApplicationIntegrationTest {
 
   @Test
   void shouldInitializeAuthenticatedMcpClient() throws Exception {
-    mvc.perform(initialize().header(AUTHORIZATION, bearer("budget-buddy-mcp")))
+    mvc.perform(initialize().header(AUTHORIZATION, bearer()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.result.serverInfo.name").value("budget-buddy-mcp-server"));
   }
@@ -195,7 +168,7 @@ class ApplicationIntegrationTest {
     mvc.perform(
             initialize()
                 .header(ORIGIN, "https://untrusted.invalid")
-                .header(AUTHORIZATION, bearer("budget-buddy-mcp")))
+                .header(AUTHORIZATION, bearer()))
         .andExpect(status().isForbidden());
   }
 
@@ -207,7 +180,7 @@ class ApplicationIntegrationTest {
   @Test
   void rejectsSignatureFromUnknownKey() throws Exception {
     var otherKey = new RSAKeyGenerator(2048).keyID(key.getKeyID()).generate();
-    var token = bearer("budget-buddy-mcp", "https://issuer.invalid", 300000, otherKey);
+    var token = bearer(AUDIENCES, "https://issuer.invalid", 300000, otherKey);
     mvc.perform(initialize().header(AUTHORIZATION, token)).andExpect(status().isUnauthorized());
   }
 
@@ -215,7 +188,7 @@ class ApplicationIntegrationTest {
   void rejectsWrongIssuer() throws Exception {
     mvc.perform(
             initialize()
-                .header(AUTHORIZATION, bearer("budget-buddy-mcp", "https://other.invalid", 300000)))
+                .header(AUTHORIZATION, bearer(AUDIENCES, "https://other.invalid", 300000, key)))
         .andExpect(status().isUnauthorized());
   }
 
@@ -223,8 +196,7 @@ class ApplicationIntegrationTest {
   void rejectsExpiredToken() throws Exception {
     mvc.perform(
             initialize()
-                .header(
-                    AUTHORIZATION, bearer("budget-buddy-mcp", "https://issuer.invalid", -300000)))
+                .header(AUTHORIZATION, bearer(AUDIENCES, "https://issuer.invalid", -300000, key)))
         .andExpect(status().isUnauthorized());
   }
 
