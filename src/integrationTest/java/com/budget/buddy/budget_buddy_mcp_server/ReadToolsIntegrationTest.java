@@ -26,12 +26,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import com.sun.net.httpserver.HttpServer;
 import io.modelcontextprotocol.common.McpTransportContext;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
@@ -39,24 +34,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.match.MockRestRequestMatchers;
@@ -68,65 +55,10 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@SpringBootTest(
-    properties = {
-      "MCP_PUBLIC_ORIGIN=https://mcp.example.org",
-      "OIDC_ISSUER_URI=https://issuer.invalid",
-      "OIDC_AUDIENCES=mcp",
-      "MCP_CALLER_CLIENT_ID=chatgpt",
-      "MCP_EXCHANGE_CLIENT_ID=exchange",
-      "MCP_API_AUDIENCE=api",
-      "MCP_API_ORIGIN=https://api.invalid",
-      "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=https://issuer.invalid/keys"
-    })
-@ActiveProfiles("mcp-read")
-@Import(ApplicationIntegrationTest.SigningKeys.class)
-@AutoConfigureMockMvc
-class ReadToolsIntegrationTest {
-  @TempDir static Path directory;
-  private static RSAKey clientKey;
+class ReadToolsIntegrationTest extends McpIntegrationTest {
   private static RSAKey apiKey;
   private final Set<String> assertionIds = new HashSet<>();
 
-  @DynamicPropertySource
-  static void issuerAndSigningKey(DynamicPropertyRegistry registry) throws Exception {
-    apiKey = new RSAKeyGenerator(2048).generate();
-    clientKey = new RSAKeyGenerator(2048).keyID("test-signing-key").generate();
-    var file = Files.writeString(directory.resolve("client.jwk"), clientKey.toJSONString());
-    registry.add("MCP_EXCHANGE_KEY_FILE", file::toString);
-
-    discovery = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-    var issuer = "http://127.0.0.1:" + discovery.getAddress().getPort();
-    var metadata =
-        """
-        {"issuer":"%s","authorization_endpoint":"https://issuer.invalid/login",
-         "token_endpoint":"%s","jwks_uri":"https://issuer.invalid/keys",
-         "response_types_supported":["code"],"subject_types_supported":["public"],
-         "id_token_signing_alg_values_supported":["RS256"]}
-        """
-            .formatted(issuer, TOKEN_URI)
-            .getBytes(StandardCharsets.UTF_8);
-    discovery.createContext(
-        "/.well-known/openid-configuration",
-        exchange -> {
-          try (exchange) {
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, metadata.length);
-            exchange.getResponseBody().write(metadata);
-          }
-        });
-    discovery.start();
-    registry.add("spring.security.oauth2.client.provider.budget-buddy.issuer-uri", () -> issuer);
-  }
-
-  private static HttpServer discovery;
-
-  @AfterAll
-  static void stopDiscovery() {
-    discovery.stop(0);
-  }
-
-  private static final String TOKEN_URI = "https://issuer.invalid/custom/token";
   private static final String API = "https://api.invalid/v1/";
   private static final String CATEGORIES = API + "categories";
   private static final String CALL =
@@ -170,6 +102,7 @@ class ReadToolsIntegrationTest {
   private NimbusJwtDecoder apiDecoder;
 
   private static NimbusJwtDecoder apiDecoder() throws Exception {
+    apiKey = new RSAKeyGenerator(2048).generate();
     return NimbusJwtDecoder.withPublicKey(apiKey.toRSAPublicKey()).build();
   }
 

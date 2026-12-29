@@ -2,8 +2,8 @@
 
 Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateless
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
-The optional `mcp-read` profile configures delegated API access.
-This server does not register financial tools yet.
+The server requires [delegated API access](#delegated-reads) at startup.
+Financial tools are added separately.
 
 ## Build and test
 
@@ -42,9 +42,8 @@ If TLS terminates there, have the proxy set `X-Forwarded-Host` and `X-Forwarded-
 and use `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` only when the server is
 reachable exclusively through that trusted proxy.
 
-Set `OIDC_ISSUER_URI` to the issuer URL and `OIDC_AUDIENCES` to the expected
-MCP audience or a comma-separated list. At least one nonblank audience is required.
-Use a distinct audience from the REST API. Start the server
+Set the [delegated access settings](#delegated-reads) below. Spring Boot
+validates configuration at startup. Start the server
 with `./gradlew bootRun --args='--server.port=8081'` alongside the API.
 Check `http://localhost:8081/actuator/health` for readiness.
 
@@ -52,7 +51,7 @@ Check `http://localhost:8081/actuator/health` for readiness.
 
 1. Register the client with the configured issuer using its exact redirect URI
    and authorization code flow with PKCE (S256). Configure the provider to
-   issue JWT access tokens for the MCP audience. Use the public MCP URL as
+   issue JWT access tokens for both the MCP and API audiences. Use the public MCP URL as
    the audience when supported. The issuer handles login and registration.
 2. Configure a Streamable HTTP client with the registered client ID and
    `http://localhost:8081/mcp` (use the public HTTPS URL remotely).
@@ -73,9 +72,9 @@ checks. This lets anonymous clients receive the OAuth challenge without a
 session. Authentication requires an explicit bearer header. Revisit this
 exemption before enabling cookies, sessions or other browser-managed credentials.
 
-## Enable delegated reads
+## Delegated reads
 
-Delegation is disabled by default. Each API read uses Spring Security's
+Each API read uses Spring Security's
 [token exchange client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html)
 to obtain a separate JWT for the same subject. The API receives only that JWT.
 There is no shared user token cache or service-account fallback.
@@ -91,7 +90,7 @@ Both approved clients have the user's normal API permissions, including
 writes and account operations. MCP limits reads to the GET routes it exposes.
 Treat exchanged tokens as sensitive credentials with full user access.
 
-Enable the `mcp-read` profile only with an issuer that supports OAuth 2.0
+Use an issuer that supports OAuth 2.0
 token exchange (RFC 8693), Private Key JWT and signed JWT access tokens.
 Spring Boot discovers the token endpoint and signing keys from the issuer
 metadata at startup. The incoming JWT must contain both the MCP and API
@@ -101,6 +100,7 @@ the exchange client ID. Never forward the original token.
 
 | Setting | Purpose |
 |---|---|
+| `OIDC_ISSUER_URI` | HTTPS issuer URL used for discovery and token validation |
 | `OIDC_AUDIENCES` | Single MCP audience accepted from the caller |
 | `MCP_CALLER_CLIENT_ID` | Public OAuth client using PKCE |
 | `MCP_EXCHANGE_CLIENT_ID` | Separate confidential client using Private Key JWT |

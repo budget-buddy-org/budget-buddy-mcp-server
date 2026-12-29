@@ -6,6 +6,7 @@ import static org.springframework.security.oauth2.core.endpoint.OAuth2ParameterN
 
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.SignedJWT;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -24,8 +25,9 @@ class ReadToolsConfigTest {
   @TempDir Path directory;
   private final ReadToolsConfig config = new ReadToolsConfig();
 
-  private ReadToolsConfig.Settings settings(String audience) {
-    return new ReadToolsConfig.Settings(
+  private McpProperties settings(String audience) {
+    return new McpProperties(
+        URI.create("https://mcp.invalid"),
         "https://issuer.invalid",
         "mcp",
         "chatgpt",
