@@ -10,14 +10,11 @@ import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServ
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
-import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.util.Assert;
-import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
@@ -26,16 +23,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 class SecurityConfig {
   @Bean
   SecurityFilterChain securityFilterChain(
-      HttpSecurity http,
-      McpProperties mcp,
-      McpServerStreamableHttpProperties transport,
-      OAuth2ResourceServerProperties properties) {
-    var jwt = properties.getJwt();
-    var issuer = jwt.getIssuerUri();
-    Assert.hasText(issuer, "An OAuth issuer is required");
-    // Boot skips audience validation when no audiences are configured.
-    var audiences = jwt.getAudiences().stream().filter(StringUtils::hasText).toList();
-    Assert.notEmpty(audiences, "An MCP audience is required");
+      HttpSecurity http, McpProperties mcp, McpServerStreamableHttpProperties transport) {
     var endpoint = transport.getMcpEndpoint();
     var resource = mcp.publicOrigin().resolve(endpoint).toString();
     var mcpPost = withDefaults().matcher(POST, endpoint);
@@ -54,7 +42,7 @@ class SecurityConfig {
                     config.protectedResourceMetadataCustomizer(builder ->
                         builder
                             .resource(resource)
-                            .authorizationServer(issuer)
+                            .authorizationServer(mcp.issuer())
                             .tlsClientCertificateBoundAccessTokens(false))))
         // Only this stateless, bearer-only POST needs an anonymous OAuth challenge.
         .csrf(csrf -> csrf.ignoringRequestMatchers(mcpPost))

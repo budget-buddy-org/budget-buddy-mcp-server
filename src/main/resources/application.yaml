@@ -6,8 +6,22 @@ spring:
       server:
         name: ${spring.application.name}
         protocol: STATELESS
+  http:
+    clients:
+      redirects: dont-follow
+      connect-timeout: 3s
+      read-timeout: 5s
   security:
     oauth2:
+      client:
+        registration:
+          budget-buddy:
+            client-id: ${MCP_EXCHANGE_CLIENT_ID:}
+            authorization-grant-type: urn:ietf:params:oauth:grant-type:token-exchange
+            client-authentication-method: private_key_jwt
+        provider:
+          budget-buddy:
+            issuer-uri: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}
       resourceserver:
         jwt:
           issuer-uri: ${OIDC_ISSUER_URI:}
@@ -15,6 +29,13 @@ spring:
 
 mcp:
   public-origin: ${MCP_PUBLIC_ORIGIN:}
+  issuer: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}
+  audience: ${spring.security.oauth2.resourceserver.jwt.audiences}
+  caller-client-id: ${MCP_CALLER_CLIENT_ID:}
+  assertion-audience: ${MCP_EXCHANGE_ASSERTION_AUDIENCE:}
+  key-file: ${MCP_EXCHANGE_KEY_FILE:}
+  api-audience: ${MCP_API_AUDIENCE:}
+  api-origin: ${MCP_API_ORIGIN:}
 
 security:
   cors:
