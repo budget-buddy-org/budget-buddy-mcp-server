@@ -14,13 +14,14 @@ spring:
             client-authentication-method: private_key_jwt
         provider:
           budget-buddy:
-            token-uri: ${mcp.read.issuer}/oauth/v2/token
+            issuer-uri: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}
 
 mcp:
   read:
     issuer: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}
     audience: ${spring.security.oauth2.resourceserver.jwt.audiences}
     caller-client-id: ${MCP_CALLER_CLIENT_ID:}
+    assertion-audience: ${MCP_EXCHANGE_ASSERTION_AUDIENCE:}
     key-file: ${MCP_EXCHANGE_KEY_FILE:}
     api-audience: ${MCP_API_AUDIENCE:}
     api-origin: ${MCP_API_ORIGIN:}
