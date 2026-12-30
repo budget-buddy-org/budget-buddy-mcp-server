@@ -143,11 +143,12 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
     return mvc.perform(request(caller, body)).andExpect(status().isOk());
   }
 
-  @Test
-  void listsOnlyReadOnlyCategoryAndTransactionTools() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"chatgpt", "other"})
+  void listsOnlyReadOnlyCategoryAndTransactionTools(String additionalAudience) throws Exception {
     var response =
         rpc(
-                token("alice", "chatgpt", "chatgpt", "mcp", "api"),
+                token("alice", "chatgpt", additionalAudience, "mcp", "api"),
                 """
                 {"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}
                 """)
@@ -457,7 +458,7 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
   void rejectsWrongAudienceOrBlankSubjectBeforeExchange() throws Exception {
     mvc.perform(request(token("alice", "chatgpt", "mcp"), CALL))
         .andExpect(status().isUnauthorized());
-    mvc.perform(request(token("alice", "chatgpt", "mcp", "api", "other"), CALL))
+    mvc.perform(request(token("alice", "chatgpt", "other"), CALL))
         .andExpect(status().isUnauthorized());
     mvc.perform(request(token("alice", "chatgpt"), CALL)).andExpect(status().isUnauthorized());
     mvc.perform(request(token("alice", "chatgpt", "api"), CALL))
@@ -496,6 +497,7 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
             input,
             apiToken("alice", "exchange", "mcp", "chatgpt"),
             apiToken("alice", "exchange", "mcp", "api"),
+            apiToken("alice", "exchange", "api", "other"),
             "invalid")) {
       expectExchange(input, output);
       rpc(input, CALL).andExpect(jsonPath("$.result.isError").value(true));
@@ -512,10 +514,10 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
   }
 
   @Test
-  void exchangesTheValidatedCallerForAnApiJwt(
+  void exchangesCallerWithAdditionalAudiencesForApiOnlyJwt(
       @Autowired ApiTokenExchange tokenExchange, @Autowired JwtDecoder callerDecoder)
       throws Exception {
-    var input = token("alice", "chatgpt", "mcp", "api");
+    var input = token("alice", "chatgpt", "mcp", "api", "other");
     var output = apiToken("alice", "exchange", "api");
     expectExchange(input, output);
 

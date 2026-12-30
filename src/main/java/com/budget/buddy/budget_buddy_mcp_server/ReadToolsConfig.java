@@ -48,15 +48,11 @@ import org.springframework.web.client.RestClientException;
 class ReadToolsConfig {
   @Bean
   OAuth2TokenValidator<Jwt> requiredApiClaims(McpProperties settings) {
-    var allowedAudiences =
-        List.of(settings.audience(), settings.apiAudience(), settings.callerClientId());
     return new DelegatingOAuth2TokenValidator<>(
-        List.of(
-            new JwtAudienceValidator(settings.apiAudience()),
-            new JwtClaimValidator<List<String>>(AUD, allowedAudiences::containsAll),
-            new JwtClaimValidator<>(CLIENT_ID, settings.callerClientId()::equals),
-            new JwtClaimValidator<String>(SUB, StringUtils::hasText),
-            new JwtClaimValidator<>(EXP, Objects::nonNull)));
+        new JwtAudienceValidator(settings.apiAudience()),
+        new JwtClaimValidator<>(CLIENT_ID, settings.callerClientId()::equals),
+        new JwtClaimValidator<String>(SUB, StringUtils::hasText),
+        new JwtClaimValidator<>(EXP, Objects::nonNull));
   }
 
   @Bean
