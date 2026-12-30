@@ -1,8 +1,8 @@
 package com.budget.buddy.mcp.tools;
 
-import com.budget.buddy.budget_buddy_contracts.generated.model.Category;
-import com.budget.buddy.budget_buddy_contracts.generated.model.CategorySpendingRow;
-import com.budget.buddy.budget_buddy_contracts.generated.model.Transaction;
+import com.budget.buddy.contracts.generated.model.Category;
+import com.budget.buddy.contracts.generated.model.CategorySpendingRow;
+import com.budget.buddy.contracts.generated.model.Transaction;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.databind.module.SimpleModule;
 

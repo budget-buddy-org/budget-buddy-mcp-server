@@ -14,4 +14,5 @@ dependencies {
   implementation("org.springframework.ai:spring-ai-starter-mcp-server-webmvc")
   implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
   implementation("org.springframework.boot:spring-boot-starter-restclient")
+  implementation("com.budget.buddy:budget-buddy-contracts:10.0.0!!")
 }
