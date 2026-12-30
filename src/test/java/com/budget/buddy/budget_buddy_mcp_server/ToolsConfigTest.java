@@ -21,9 +21,9 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 
-class ReadToolsConfigTest {
+class ToolsConfigTest {
   @TempDir Path directory;
-  private final ReadToolsConfig config = new ReadToolsConfig();
+  private final ToolsConfig config = new ToolsConfig();
 
   private McpProperties settings(String audience) {
     return new McpProperties(
@@ -92,7 +92,7 @@ class ReadToolsConfigTest {
   @Test
   void canOverrideTheDefaultClientAssertionAudience() throws Exception {
     var key = new RSAKeyGenerator(2048).keyID("signing").generate();
-    var converter = ReadToolsConfig.clientAssertion(key, "https://issuer.invalid");
+    var converter = ToolsConfig.clientAssertion(key, "https://issuer.invalid");
     var access = new OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, "input", null, null);
     var parameters =
         converter.convert(new TokenExchangeGrantRequest(client().build(), access, null));
@@ -118,7 +118,7 @@ class ReadToolsConfigTest {
 
   private void rejectsKey(Path file) {
     assertThatIllegalStateException()
-        .isThrownBy(() -> ReadToolsConfig.signingKey(file))
+        .isThrownBy(() -> ToolsConfig.signingKey(file))
         .withMessageNotContaining("sensitive-data")
         .withNoCause();
   }
