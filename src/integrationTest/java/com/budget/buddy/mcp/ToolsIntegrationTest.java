@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -263,7 +264,9 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     requests
         .expectRequest(once(), requestTo(API + path))
         .andExpect(method(HttpMethod.GET))
-        .andExpect(MockRestRequestMatchers.header(AUTHORIZATION, "Bearer " + output))
+        .andExpect(outbound ->
+            assertThat(outbound.getHeaders().get(AUTHORIZATION))
+                .containsExactly("Bearer " + output))
         .andRespond(withSuccess(response, APPLICATION_JSON));
     var result =
         rpc(input, call(tool, args))
@@ -419,7 +422,9 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     requests
         .expectRequest(once(), requestTo(url))
         .andExpect(method(verb))
-        .andExpect(MockRestRequestMatchers.header(AUTHORIZATION, "Bearer " + output))
+        .andExpect(outbound ->
+            assertThat(outbound.getHeaders().get(AUTHORIZATION))
+                .containsExactly("Bearer " + output))
         .andExpect(MockRestRequestMatchers.content().contentTypeCompatibleWith(APPLICATION_JSON))
         .andExpect(MockRestRequestMatchers.content().json(body, JsonCompareMode.STRICT))
         .andRespond(response);
@@ -445,6 +450,15 @@ class ToolsIntegrationTest extends McpIntegrationTest {
                   .formatted(id))
           .andExpect(jsonPath("$.result.structuredContent.items[0].id").value(id))
           .andExpect(jsonPath("$.result.structuredContent.items[0].monthlyBudget").value(15000));
+      read(
+              subject,
+              "list_transactions",
+              "{}",
+              "transactions",
+              """
+              {"items":[],"meta":{"page":0,"size":20,"total":0}}
+              """)
+          .andExpect(jsonPath("$.result.structuredContent.meta.total").value(0));
     }
   }
 
@@ -496,6 +510,55 @@ class ToolsIntegrationTest extends McpIntegrationTest {
             jsonPath("$.result.structuredContent.items[0].excludedTransactionCount").value(2));
   }
 
+  @Nested
+  class DelegatedReads {
+    @Test
+    void should_OmitUnusedFilters_When_SearchContainsReservedCharacters() throws Exception {
+      // Given
+      var args =
+          """
+          {"query":"tea/coffee?x=1&sort=asc#50%","sort":"desc"}
+          """;
+      var response =
+          """
+          {"items":[],"meta":{"page":0,"size":20,"total":0}}
+          """;
+
+      // When
+      var result =
+          read(
+              "alice",
+              "list_transactions",
+              args,
+              "transactions?query=tea%2Fcoffee%3Fx%3D1%26sort%3Dasc%2350%25&sort=desc",
+              response);
+
+      // Then
+      result.andExpect(jsonPath("$.result.structuredContent.meta.total").value(0));
+    }
+
+    @Test
+    void should_ReturnSafeFailure_When_ApiSendsNoBody() throws Exception {
+      // Given
+      var caller = token("alice", "chatgpt", "mcp", "api");
+      var delegated = apiToken("alice", "exchange", "api");
+      expectExchange(caller, delegated);
+      requests
+          .expectRequest(once(), requestTo(CATEGORIES))
+          .andExpect(method(HttpMethod.GET))
+          .andRespond(withStatus(HttpStatus.NO_CONTENT));
+
+      // When
+      var result = rpc(caller, CALL);
+
+      // Then
+      result.andExpect(jsonPath("$.result.isError").value(true));
+      assertThat(result.andReturn().getResponse().getContentAsString())
+          .contains("Could not confirm the Budget Buddy request")
+          .doesNotContain(caller, delegated, "NullPointerException");
+    }
+  }
+
   @Test
   void listsTransactionsWithApiDefaultsAndAllFiltersAndGetsOneById() throws Exception {
     var category = UUID.randomUUID();
@@ -522,7 +585,7 @@ class ToolsIntegrationTest extends McpIntegrationTest {
                 .formatted(category),
             "transactions?page=0&size=20&amountMin=1&amountMax=5000&categoryId="
                 + category
-                + "&start=2026-03-01&end=2026-03-31&type=EXPENSE&query=A%2BB%20%26%20%7Bfood%7D&sort=asc",
+                + "&type=EXPENSE&query=A%2BB%20%26%20%7Bfood%7D&start=2026-03-01&end=2026-03-31&sort=asc",
             page)
         .andExpect(jsonPath("$.result.structuredContent.items[0].date").value("2026-03-05"));
     read(

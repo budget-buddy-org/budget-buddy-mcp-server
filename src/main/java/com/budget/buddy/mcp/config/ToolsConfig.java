@@ -10,7 +10,7 @@ import static org.springframework.security.oauth2.jwt.JwtClaimNames.EXP;
 import static org.springframework.security.oauth2.jwt.JwtClaimNames.SUB;
 
 import com.budget.buddy.mcp.client.ApiTokenExchange;
-import com.budget.buddy.mcp.client.BudgetBuddyClient;
+import com.budget.buddy.mcp.client.BudgetBuddyApi;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.oauth2.sdk.token.TokenTypeURI;
 import io.modelcontextprotocol.common.McpTransportContext;
@@ -45,9 +45,20 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer;
+import org.springframework.web.service.registry.ImportHttpServices;
 
 @Configuration(proxyBeanMethods = false)
+@ImportHttpServices(group = "budget-buddy", types = BudgetBuddyApi.class)
 class ToolsConfig {
+  @Bean
+  RestClientHttpServiceGroupConfigurer apiClient(McpProperties settings) {
+    return groups ->
+        groups
+            .filterByName("budget-buddy")
+            .forEachClient((group, builder) -> upstream(builder).baseUrl(settings.apiOrigin()));
+  }
+
   @Bean
   OAuth2TokenValidator<Jwt> requiredApiClaims(McpProperties settings) {
     return new DelegatingOAuth2TokenValidator<>(
@@ -109,13 +120,6 @@ class ToolsConfig {
                 new JwtClaimValidator<>(CLIENT_ID, registration.getClientId()::equals),
                 new JwtClaimValidator<>(AUD, List.of(settings.apiAudience())::equals))));
     return new ApiTokenExchange(registration, exchangeClient(settings, upstream(builder)), decoder);
-  }
-
-  @Bean
-  BudgetBuddyClient budgetBuddyClient(
-      McpProperties settings, ApiTokenExchange tokenExchange, RestClient.Builder builder) {
-    var api = upstream(builder).baseUrl(settings.apiOrigin()).build();
-    return new BudgetBuddyClient(tokenExchange, api);
   }
 
   private static RestClient.Builder upstream(RestClient.Builder builder) {

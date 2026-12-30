@@ -1,42 +1,27 @@
 package com.budget.buddy.mcp.client;
 
 import io.modelcontextprotocol.common.McpTransportContext;
-import java.net.URI;
-import java.util.UUID;
-import java.util.function.Function;
+import java.util.Objects;
+import java.util.function.BiFunction;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriBuilder;
+import org.springframework.stereotype.Component;
 
+/** Exchanges the authenticated caller's token for one API invocation. */
+@Component
 public final class BudgetBuddyClient {
   private final ApiTokenExchange tokenExchange;
-  private final RestClient api;
+  private final BudgetBuddyApi api;
 
-  public BudgetBuddyClient(ApiTokenExchange tokenExchange, RestClient api) {
+  public BudgetBuddyClient(ApiTokenExchange tokenExchange, BudgetBuddyApi api) {
     this.tokenExchange = tokenExchange;
     this.api = api;
   }
 
-  public <T> T get(McpTransportContext context, Class<T> type, Function<UriBuilder, URI> uri) {
-    return execute(context, type, api.get().uri(uri));
-  }
-
-  public <T> T post(McpTransportContext context, Class<T> type, String path, Object body) {
-    return execute(context, type, api.post().uri(path).body(body));
-  }
-
-  public <T> T put(McpTransportContext context, Class<T> type, String path, UUID id, Object body) {
-    return execute(context, type, api.put().uri(path, id).body(body));
-  }
-
-  private <T> T execute(
-      McpTransportContext context, Class<T> type, RestClient.RequestHeadersSpec<?> request) {
+  public <T> T execute(
+      McpTransportContext context, BiFunction<BudgetBuddyApi, String, T> operation) {
     try {
       var token = tokenExchange.exchange((Jwt) context.get(Jwt.class.getName()));
-      return request
-          .headers(headers -> headers.setBearerAuth(token.getTokenValue()))
-          .retrieve()
-          .requiredBody(type);
+      return Objects.requireNonNull(operation.apply(api, "Bearer " + token.getTokenValue()));
     } catch (RuntimeException _) {
       // Spring AI exposes the root cause in tool errors. Never propagate OAuth or API response
       // bodies.

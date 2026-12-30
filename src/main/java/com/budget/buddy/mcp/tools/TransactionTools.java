@@ -1,10 +1,5 @@
 package com.budget.buddy.mcp.tools;
 
-import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTION;
-import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY;
-import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY_TREND;
-import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_LIST_TRANSACTIONS;
-
 import com.budget.buddy.contracts.generated.model.MonthlySummary;
 import com.budget.buddy.contracts.generated.model.PaginatedTransactions;
 import com.budget.buddy.contracts.generated.model.Transaction;
@@ -12,10 +7,8 @@ import com.budget.buddy.contracts.generated.model.TransactionType;
 import com.budget.buddy.mcp.client.BudgetBuddyClient;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -52,28 +45,14 @@ record TransactionTools(BudgetBuddyClient client) {
       @Nullable TransactionType type,
       @McpToolParam(required = false, description = "Date order, asc or desc (default desc)")
           @Nullable String sort) {
-    return client.get(
-        context,
-        PaginatedTransactions.class,
-        uri -> {
-          uri.path(PATH_LIST_TRANSACTIONS)
-              .queryParamIfPresent("page", Optional.ofNullable(page))
-              .queryParamIfPresent("size", Optional.ofNullable(size))
-              .queryParamIfPresent("amountMin", Optional.ofNullable(amountMin))
-              .queryParamIfPresent("amountMax", Optional.ofNullable(amountMax))
-              .queryParamIfPresent("categoryId", Optional.ofNullable(categoryId))
-              .queryParamIfPresent("start", Optional.ofNullable(start))
-              .queryParamIfPresent("end", Optional.ofNullable(end))
-              .queryParamIfPresent("type", Optional.ofNullable(type));
-          if (query != null) {
-            uri.queryParam("query", "{query}");
-          }
-          if (sort != null) {
-            uri.queryParam("sort", "{sort}");
-          }
-          return uri.build(
-              Map.of("query", Objects.toString(query, ""), "sort", Objects.toString(sort, "")));
-        });
+    var filters = new LinkedHashMap<String, @Nullable Object>();
+    filters.put("amountMin", amountMin);
+    filters.put("amountMax", amountMax);
+    filters.put("categoryId", categoryId);
+    filters.put("type", type);
+    filters.put("query", query);
+    return client.execute(
+        context, (api, auth) -> api.listTransactions(auth, page, size, filters, start, end, sort));
   }
 
   @McpTool(
@@ -87,8 +66,7 @@ record TransactionTools(BudgetBuddyClient client) {
               idempotentHint = true,
               openWorldHint = false))
   public Transaction getTransaction(McpTransportContext context, UUID transactionId) {
-    return client.get(
-        context, Transaction.class, uri -> uri.path(PATH_GET_TRANSACTION).build(transactionId));
+    return client.execute(context, (api, auth) -> api.getTransaction(auth, transactionId));
   }
 
   @McpTool(
@@ -106,14 +84,8 @@ record TransactionTools(BudgetBuddyClient client) {
       McpTransportContext context,
       @McpToolParam(description = "Calendar month (YYYY-MM)") String month,
       @McpToolParam(description = "Uppercase ISO 4217 currency code") String currency) {
-    return client.get(
-        context,
-        MonthlySummary.class,
-        uri ->
-            uri.path(PATH_GET_TRANSACTIONS_SUMMARY)
-                .queryParam("month", "{month}")
-                .queryParam("currency", "{currency}")
-                .build(month, currency));
+    return client.execute(
+        context, (api, auth) -> api.getTransactionsSummary(auth, month, currency));
   }
 
   record Trend(List<MonthlySummary> months) {}
@@ -134,16 +106,8 @@ record TransactionTools(BudgetBuddyClient client) {
       @McpToolParam(description = "First month (YYYY-MM), inclusive") String from,
       @McpToolParam(description = "Last month (YYYY-MM), inclusive") String to,
       @McpToolParam(description = "Uppercase ISO 4217 currency code") String currency) {
-    var months =
-        client.get(
-            context,
-            MonthlySummary[].class,
-            uri ->
-                uri.path(PATH_GET_TRANSACTIONS_SUMMARY_TREND)
-                    .queryParam("from", "{from}")
-                    .queryParam("to", "{to}")
-                    .queryParam("currency", "{currency}")
-                    .build(from, to, currency));
-    return new Trend(List.of(months));
+    return new Trend(
+        client.execute(
+            context, (api, auth) -> api.getTransactionsSummaryTrend(auth, from, to, currency)));
   }
 }

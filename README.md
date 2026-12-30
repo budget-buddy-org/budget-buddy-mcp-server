@@ -27,6 +27,19 @@ Other currencies contribute only to exclusion counts. Trends return a
 `months` array of up to 24 consecutive months, inclusive, oldest first.
 The API determines ownership from the authenticated identity.
 
+## API client
+
+`BudgetBuddyApi` declares the nine upstream routes using Spring HTTP service
+annotations, generated path constants and contract DTOs. Spring binds and
+encodes typed parameters. Omitted filters stay absent so the API owns defaults
+for pagination and sort order.
+
+`BudgetBuddyClient` exchanges the authenticated caller's token per invocation
+and handles failures before Spring AI can expose upstream details. Never store
+credentials in the shared HTTP client. Boot supplies timeouts and redirect
+policy. The API group configurer sets the validated origin and rejects
+non-success responses.
+
 ## Category writes
 
 | Tool | Budget Buddy route | Arguments |
