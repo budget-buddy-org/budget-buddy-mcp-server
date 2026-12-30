@@ -37,6 +37,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.restclient.RestClientCustomizer;
@@ -49,8 +50,10 @@ import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.RequestExpectationManager;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.test.web.client.SimpleRequestExpectationManager;
 import org.springframework.test.web.client.match.MockRestRequestMatchers;
 import org.springframework.test.web.servlet.MockMvc;
@@ -61,16 +64,20 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
-class ReadToolsIntegrationTest extends McpIntegrationTest {
+class ToolsIntegrationTest extends McpIntegrationTest {
   private static RSAKey apiKey;
   private final Set<String> assertionIds = new HashSet<>();
 
   private static final String API = "https://api.invalid/v1/";
   private static final String CATEGORIES = API + "categories";
-  private static final String CALL =
-      """
-      {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_categories","arguments":{}}}
-      """;
+  private static final String CALL = call("list_categories", "{}");
+
+  private static String call(String tool, String arguments) {
+    return """
+    {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"%s","arguments":%s}}
+    """
+        .formatted(tool, arguments);
+  }
 
   @TestConfiguration(proxyBeanMethods = false)
   static class Upstreams {
@@ -146,7 +153,7 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"chatgpt", "other"})
-  void listsOnlyReadOnlyCategoryAndTransactionTools(String additionalAudience) throws Exception {
+  void listsOnlySupportedCategoryAndTransactionTools(String additionalAudience) throws Exception {
     var response =
         rpc(
                 token("alice", "chatgpt", additionalAudience, "mcp", "api"),
@@ -161,6 +168,8 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
         Map.of(
             "list_categories", List.<String>of(),
             "get_category", List.of("categoryId"),
+            "create_category", List.of("name"),
+            "update_category", List.of("categoryId", "name"),
             "get_categories_summary", List.of("month", "currency"),
             "list_transactions", List.<String>of(),
             "get_transaction", List.of("transactionId"),
@@ -173,9 +182,11 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
       assertThat(names.add(name)).isTrue();
       assertThat(required).containsKey(name);
       var hints = tool.path("annotations");
-      assertThat(hints.path("readOnlyHint").asBoolean()).isTrue();
-      assertThat(hints.path("destructiveHint").asBoolean()).isFalse();
-      assertThat(hints.path("idempotentHint").asBoolean()).isTrue();
+      boolean create = name.equals("create_category");
+      boolean update = name.equals("update_category");
+      assertThat(hints.path("readOnlyHint").asBoolean()).isEqualTo(!create && !update);
+      assertThat(hints.path("destructiveHint").asBoolean()).isEqualTo(update);
+      assertThat(hints.path("idempotentHint").asBoolean()).isEqualTo(!create);
       assertThat(hints.path("openWorldHint").asBoolean()).isFalse();
       var schema = tool.path("inputSchema");
       assertThat(schema.path("properties").propertyNames())
@@ -254,17 +265,166 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
         .andExpect(MockRestRequestMatchers.header(AUTHORIZATION, "Bearer " + output))
         .andRespond(withSuccess(response, APPLICATION_JSON));
     var result =
-        rpc(
-                input,
-                """
-                {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"%s","arguments":%s}}
-                """
-                    .formatted(tool, args))
+        rpc(input, call(tool, args))
             .andExpect(jsonPath("$.result.structuredContent").exists())
             .andExpect(MockMvcResultMatchers.content().string(not(containsString(input))))
             .andExpect(MockMvcResultMatchers.content().string(not(containsString(output))));
     verify();
     return result;
+  }
+
+  @Test
+  void createsCategoryWithDelegatedIdentityAndReturnsAssignedId() throws Exception {
+    var id = UUID.randomUUID().toString();
+    var body =
+        """
+        {"name":"Travel","monthlyBudget":15000}
+        """;
+    write(
+            call(
+                "create_category",
+                """
+                {"name":"Travel","monthlyBudget":15000,"userId":"bob","url":"https://other.invalid"}
+                """),
+            HttpMethod.POST,
+            CATEGORIES,
+            body,
+            withStatus(HttpStatus.CREATED)
+                .contentType(APPLICATION_JSON)
+                .body(
+                    """
+                    {"id":"%s","name":"Travel","monthlyBudget":15000}
+                    """
+                        .formatted(id)))
+        .andExpect(jsonPath("$.result.structuredContent.id").value(id))
+        .andExpect(jsonPath("$.result.structuredContent.monthlyBudget").value(15000));
+  }
+
+  @Test
+  void renamesCategoryAndKeepsZeroBudget() throws Exception {
+    var id = UUID.randomUUID();
+    var category =
+        """
+        {"id":"%s","name":"Food","monthlyBudget":0}
+        """
+            .formatted(id);
+    write(
+            call(
+                "update_category",
+                """
+                {"categoryId":"%s","name":"Food","monthlyBudget":0}
+                """
+                    .formatted(id)),
+            HttpMethod.PUT,
+            CATEGORIES + "/" + id,
+            """
+            {"name":"Food","monthlyBudget":0}
+            """,
+            withSuccess(category, APPLICATION_JSON))
+        .andExpect(jsonPath("$.result.structuredContent.name").value("Food"))
+        .andExpect(jsonPath("$.result.structuredContent.monthlyBudget").value(0));
+  }
+
+  @Test
+  void clearsBudgetOnlyOnExplicitRequest() throws Exception {
+    var id = UUID.randomUUID();
+    write(
+            call(
+                "update_category",
+                """
+                {"categoryId":"%s","name":"Food","clearMonthlyBudget":true}
+                """
+                    .formatted(id)),
+            HttpMethod.PUT,
+            CATEGORIES + "/" + id,
+            """
+            {"name":"Food","monthlyBudget":null}
+            """,
+            withSuccess(
+                """
+                {"id":"%s","name":"Food","monthlyBudget":null}
+                """
+                    .formatted(id),
+                APPLICATION_JSON))
+        .andExpect(jsonPath("$.result.structuredContent.id").value(id.toString()))
+        .andExpect(jsonPath("$.result.structuredContent.monthlyBudget").doesNotHaveJsonPath());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        """
+        {"categoryId":"%s","name":"Food"}
+        """,
+        """
+        {"categoryId":"%s","name":"Food","monthlyBudget":100,"clearMonthlyBudget":true}
+        """
+      })
+  void rejectsAmbiguousBudgetUpdatesBeforeExchange(String template) throws Exception {
+    var arguments = template.formatted(UUID.randomUUID());
+    rpc(token("alice", "chatgpt", "mcp", "api"), call("update_category", arguments))
+        .andExpect(jsonPath("$.result.isError").value(true));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = HttpStatus.class,
+      names = {"BAD_REQUEST", "CONFLICT", "INTERNAL_SERVER_ERROR"})
+  void hidesFailedWritesWithoutRetrying(HttpStatus failure) throws Exception {
+    write(
+            call("create_category", "{\"name\":\"Food\"}"),
+            HttpMethod.POST,
+            CATEGORIES,
+            "{\"name\":\"Food\",\"monthlyBudget\":null}",
+            withStatus(failure).body("private failure"))
+        .andExpect(jsonPath("$.result.isError").value(true))
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString("private failure"))));
+  }
+
+  @Test
+  void hidesUnavailableCategoryDetailsOnUpdate() throws Exception {
+    var id = UUID.randomUUID();
+    write(
+            call(
+                "update_category",
+                """
+                {"categoryId":"%s","name":"Travel","monthlyBudget":300}
+                """
+                    .formatted(id)),
+            HttpMethod.PUT,
+            CATEGORIES + "/" + id,
+            """
+            {"name":"Travel","monthlyBudget":300}
+            """,
+            withStatus(HttpStatus.NOT_FOUND).body("private failure"))
+        .andExpect(jsonPath("$.result.isError").value(true))
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString("private failure"))));
+  }
+
+  @Test
+  void rejectsWriteWithAnotherUsersDelegatedToken() throws Exception {
+    var input = token("alice", "chatgpt", "mcp", "api");
+    expectExchange(input, apiToken("bob", "exchange", "api"));
+    rpc(input, call("create_category", "{\"name\":\"Food\"}"))
+        .andExpect(jsonPath("$.result.isError").value(true));
+  }
+
+  private ResultActions write(
+      String request, HttpMethod verb, String url, String body, ResponseCreator response)
+      throws Exception {
+    var input = token("alice", "chatgpt", "mcp", "api");
+    var output = apiToken("alice", "exchange", "api");
+    expectExchange(input, output);
+    requests
+        .expectRequest(once(), requestTo(url))
+        .andExpect(method(verb))
+        .andExpect(MockRestRequestMatchers.header(AUTHORIZATION, "Bearer " + output))
+        .andExpect(MockRestRequestMatchers.content().contentTypeCompatibleWith(APPLICATION_JSON))
+        .andExpect(MockRestRequestMatchers.content().json(body, JsonCompareMode.STRICT))
+        .andRespond(response);
+    return rpc(input, request)
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString(input))))
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString(output))));
   }
 
   @Test
@@ -439,9 +599,15 @@ class ReadToolsIntegrationTest extends McpIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"create_category", "update_transaction", "delete_transaction"})
+  @ValueSource(
+      strings = {
+        "delete_category",
+        "create_transaction",
+        "update_transaction",
+        "delete_transaction"
+      })
   void unregisteredToolsCannotReachTheApi(String tool) throws Exception {
-    rpc(token("alice", "chatgpt", "mcp", "api"), CALL.replace("list_categories", tool))
+    rpc(token("alice", "chatgpt", "mcp", "api"), call(tool, "{}"))
         .andExpect(jsonPath("$.error").exists());
   }
 

@@ -45,7 +45,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 @Configuration(proxyBeanMethods = false)
-class ReadToolsConfig {
+class ToolsConfig {
   @Bean
   OAuth2TokenValidator<Jwt> requiredApiClaims(McpProperties settings) {
     return new DelegatingOAuth2TokenValidator<>(

@@ -2,8 +2,8 @@
 
 Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateless
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
-The server registers seven read-only tools at startup. Configure
-[delegated API access](#delegated-reads) before starting the server.
+The server registers seven read-only tools and two category write tools.
+Configure [delegated API access](#delegated-api-access) before starting the server.
 
 ## Read-only tools
 
@@ -25,8 +25,26 @@ currency units. A missing budget or description is omitted from tool results.
 Summaries use `YYYY-MM` and one uppercase currency code, for example `EUR`.
 Other currencies contribute only to exclusion counts. Trends return a
 `months` array of up to 24 consecutive months, inclusive, oldest first.
-All seven tools return structured data. The API determines ownership from
-the authenticated identity. MCP exposes no write or account operations.
+The API determines ownership from the authenticated identity.
+
+## Category writes
+
+| Tool | Budget Buddy route | Arguments |
+|---|---|---|
+| `create_category` | `POST /v1/categories` | `name`, optional `monthlyBudget` |
+| `update_category` | `PUT /v1/categories/{categoryId}` | `categoryId` (UUID), `name`, either `monthlyBudget` or `clearMonthlyBudget: true` |
+
+Both tools return the saved category, including its ID. Budgets are nonnegative
+integers in minor currency units. Zero is a budget. Omit the budget on creation
+to create a category without one.
+
+Updates replace the whole category. Read it with `get_category` first and
+carry over unchanged values. To rename a category without a budget, pass
+`clearMonthlyBudget: true`. The server rejects updates that supply both a
+budget and a request to clear it, or neither.
+
+Review writes in the client before approving them. Creation is not idempotent.
+If the outcome is uncertain, check `list_categories` before retrying.
 
 ## Build and test
 
@@ -65,7 +83,7 @@ If TLS terminates there, have the proxy set `X-Forwarded-Host` and `X-Forwarded-
 and use `SERVER_REQUEST_HEADER_FORWARDED_STRATEGY=FRAMEWORK` only when the server is
 reachable exclusively through that trusted proxy.
 
-Set the [delegated access settings](#delegated-reads) below. Spring Boot
+Set the [delegated access settings](#delegated-api-access) below. Spring Boot
 validates configuration at startup. Start the server
 with `./gradlew bootRun --args='--server.port=8081'` alongside the API.
 Check `http://localhost:8081/actuator/health` for readiness.
@@ -95,7 +113,7 @@ checks. This lets anonymous clients receive the OAuth challenge without a
 session. Authentication requires an explicit bearer header. Revisit this
 exemption before enabling cookies, sessions or other browser-managed credentials.
 
-## Delegated reads
+## Delegated API access
 
 Each call uses Spring Security's
 [token exchange client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html)
@@ -110,7 +128,7 @@ both audiences using the issuer's supported scopes or resource settings.
 Keep the two resource servers' configured audiences distinct.
 
 Both approved clients have the user's normal API permissions, including
-writes and account operations. MCP limits reads to the GET routes it exposes.
+writes and account operations. MCP exposes only the routes listed above.
 Treat exchanged tokens as sensitive credentials with full user access.
 
 Use an issuer that supports OAuth 2.0
@@ -138,7 +156,7 @@ offline before deployment. Keep the original key ID and never commit the key.
 
 The tests use generated keys and simulate the issuer and API. They check
 the request and token validation independently of live issuer policy.
-The client only sends GET requests. The API applies its normal permissions.
+The API applies its normal permissions to reads and writes.
 
 ## CI and releases
 

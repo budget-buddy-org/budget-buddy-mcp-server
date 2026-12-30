@@ -2,6 +2,7 @@ package com.budget.buddy.budget_buddy_mcp_server;
 
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.net.URI;
+import java.util.UUID;
 import java.util.function.Function;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.client.RestClient;
@@ -17,17 +18,30 @@ final class BudgetBuddyClient {
   }
 
   <T> T get(McpTransportContext context, Class<T> type, Function<UriBuilder, URI> uri) {
+    return execute(context, type, api.get().uri(uri));
+  }
+
+  <T> T post(McpTransportContext context, Class<T> type, String path, Object body) {
+    return execute(context, type, api.post().uri(path).body(body));
+  }
+
+  <T> T put(McpTransportContext context, Class<T> type, String path, UUID id, Object body) {
+    return execute(context, type, api.put().uri(path, id).body(body));
+  }
+
+  private <T> T execute(
+      McpTransportContext context, Class<T> type, RestClient.RequestHeadersSpec<?> request) {
     try {
       var token = tokenExchange.exchange((Jwt) context.get(Jwt.class.getName()));
-      return api.get()
-          .uri(uri)
+      return request
           .headers(headers -> headers.setBearerAuth(token.getTokenValue()))
           .retrieve()
           .requiredBody(type);
     } catch (RuntimeException _) {
       // Spring AI exposes the root cause in tool errors. Never propagate OAuth or API response
       // bodies.
-      throw new IllegalStateException("Could not retrieve the requested Budget Buddy data.");
+      throw new IllegalStateException(
+          "Could not confirm the Budget Buddy request. Check the current data before retrying.");
     }
   }
 }
