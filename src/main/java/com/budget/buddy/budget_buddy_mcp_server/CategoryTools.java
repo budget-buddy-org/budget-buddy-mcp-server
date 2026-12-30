@@ -3,7 +3,6 @@ package com.budget.buddy.budget_buddy_mcp_server;
 import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_CREATE_CATEGORY;
 import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_GET_CATEGORIES_SUMMARY;
 import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_GET_CATEGORY;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_LIST_CATEGORIES;
 import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_UPDATE_CATEGORY;
 
 import com.budget.buddy.budget_buddy_contracts.generated.model.Category;
@@ -11,7 +10,6 @@ import com.budget.buddy.budget_buddy_contracts.generated.model.CategorySpendingS
 import com.budget.buddy.budget_buddy_contracts.generated.model.CategoryWrite;
 import com.budget.buddy.budget_buddy_contracts.generated.model.PaginatedCategories;
 import io.modelcontextprotocol.common.McpTransportContext;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -20,7 +18,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 @Component
-record CategoryTools(BudgetBuddyClient client) {
+record CategoryTools(BudgetBuddyClient client, CategoriesReadApi api) {
   @McpTool(
       name = "list_categories",
       description =
@@ -38,14 +36,7 @@ record CategoryTools(BudgetBuddyClient client) {
           @Nullable Integer page,
       @McpToolParam(required = false, description = "Page size, 1–200, default 20")
           @Nullable Integer size) {
-    return client.get(
-        context,
-        PaginatedCategories.class,
-        uri ->
-            uri.path(PATH_LIST_CATEGORIES)
-                .queryParamIfPresent("page", Optional.ofNullable(page))
-                .queryParamIfPresent("size", Optional.ofNullable(size))
-                .build());
+    return client.get(context, token -> api.listCategories("Bearer " + token, page, size));
   }
 
   @McpTool(

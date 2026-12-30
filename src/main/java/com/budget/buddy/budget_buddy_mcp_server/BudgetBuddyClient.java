@@ -17,26 +17,49 @@ final class BudgetBuddyClient {
     this.api = api;
   }
 
+  <T> T get(McpTransportContext context, Function<String, T> request) {
+    return execute(context, request);
+  }
+
   <T> T get(McpTransportContext context, Class<T> type, Function<UriBuilder, URI> uri) {
-    return execute(context, type, api.get().uri(uri));
+    return execute(
+        context,
+        token ->
+            api.get()
+                .uri(uri)
+                .headers(headers -> headers.setBearerAuth(token))
+                .retrieve()
+                .requiredBody(type));
   }
 
   <T> T post(McpTransportContext context, Class<T> type, String path, Object body) {
-    return execute(context, type, api.post().uri(path).body(body));
+    return execute(
+        context,
+        token ->
+            api.post()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(token))
+                .body(body)
+                .retrieve()
+                .requiredBody(type));
   }
 
   <T> T put(McpTransportContext context, Class<T> type, String path, UUID id, Object body) {
-    return execute(context, type, api.put().uri(path, id).body(body));
+    return execute(
+        context,
+        token ->
+            api.put()
+                .uri(path, id)
+                .headers(headers -> headers.setBearerAuth(token))
+                .body(body)
+                .retrieve()
+                .requiredBody(type));
   }
 
-  private <T> T execute(
-      McpTransportContext context, Class<T> type, RestClient.RequestHeadersSpec<?> request) {
+  private <T> T execute(McpTransportContext context, Function<String, T> request) {
     try {
       var token = tokenExchange.exchange((Jwt) context.get(Jwt.class.getName()));
-      return request
-          .headers(headers -> headers.setBearerAuth(token.getTokenValue()))
-          .retrieve()
-          .requiredBody(type);
+      return request.apply(token.getTokenValue());
     } catch (RuntimeException _) {
       // Spring AI exposes the root cause in tool errors. Never propagate OAuth or API response
       // bodies.

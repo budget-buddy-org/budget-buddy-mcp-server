@@ -27,6 +27,31 @@ Other currencies contribute only to exclusion counts. Trends return a
 `months` array of up to 24 consecutive months, inclusive, oldest first.
 The API determines ownership from the authenticated identity.
 
+## HTTP service interface evaluation
+
+The category list and filtered transaction list are prototypes using Spring
+Boot's grouped `@ImportHttpServices` with `RestClient`. They reuse generated
+route constants and response DTOs. The delegated bearer credential is passed
+as a required request-header argument for each invocation; it is never stored
+in the shared service client.
+
+Compared with `BudgetBuddyClient`, the two tool methods shrink by 12 lines,
+while their typed HTTP interfaces add 57 lines, before the group registration
+and client configuration. Both approaches are testable with the existing
+`MockRestServiceServer` integration tests, which verify actual URLs, headers,
+responses and per-user delegation; the interfaces do not remove the need for
+those tests. The prototype adds one HTTP-service group registration and a
+group-specific `RestClient` configuration, with no new dependency.
+
+Keep the prototype limited to these two reads. The clearer typed request
+contracts do not yet justify the net code and configuration cost for the
+remaining operations. Continue using `BudgetBuddyClient` for other reads and
+writes, and reevaluate if additional operations make shared interface
+contracts worthwhile. Code generation is not warranted: the published
+contracts provide server-side MVC interfaces and reusable route constants and
+DTOs, while client generation would require a contracts change and coordinated
+publication.
+
 ## Category writes
 
 | Tool | Budget Buddy route | Arguments |

@@ -444,6 +444,15 @@ class ToolsIntegrationTest extends McpIntegrationTest {
                   .formatted(id))
           .andExpect(jsonPath("$.result.structuredContent.items[0].id").value(id))
           .andExpect(jsonPath("$.result.structuredContent.items[0].monthlyBudget").value(15000));
+      read(
+              subject,
+              "list_transactions",
+              "{}",
+              "transactions",
+              """
+              {"items":[],"meta":{"page":0,"size":20,"total":0}}
+              """)
+          .andExpect(jsonPath("$.result.structuredContent.meta.total").value(0));
     }
   }
 

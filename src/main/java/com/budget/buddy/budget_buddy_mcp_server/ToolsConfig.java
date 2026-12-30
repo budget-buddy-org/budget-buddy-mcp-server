@@ -43,8 +43,13 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer;
+import org.springframework.web.service.registry.ImportHttpServices;
 
 @Configuration(proxyBeanMethods = false)
+@ImportHttpServices(
+    group = "budget-buddy-api",
+    types = {CategoriesReadApi.class, TransactionsReadApi.class})
 class ToolsConfig {
   @Bean
   OAuth2TokenValidator<Jwt> requiredApiClaims(McpProperties settings) {
@@ -114,6 +119,16 @@ class ToolsConfig {
       McpProperties settings, ApiTokenExchange tokenExchange, RestClient.Builder builder) {
     var api = upstream(builder).baseUrl(settings.apiOrigin()).build();
     return new BudgetBuddyClient(tokenExchange, api);
+  }
+
+  @Bean
+  RestClientHttpServiceGroupConfigurer apiServiceClients(McpProperties settings) {
+    return groups ->
+        groups.forEachClient((group, builder) -> {
+          if (group.name().equals("budget-buddy-api")) {
+            upstream(builder).baseUrl(settings.apiOrigin());
+          }
+        });
   }
 
   private static RestClient.Builder upstream(RestClient.Builder builder) {

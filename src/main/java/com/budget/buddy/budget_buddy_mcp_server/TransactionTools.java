@@ -3,7 +3,6 @@ package com.budget.buddy.budget_buddy_mcp_server;
 import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTION;
 import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY;
 import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY_TREND;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_LIST_TRANSACTIONS;
 
 import com.budget.buddy.budget_buddy_contracts.generated.model.MonthlySummary;
 import com.budget.buddy.budget_buddy_contracts.generated.model.PaginatedTransactions;
@@ -12,9 +11,6 @@ import com.budget.buddy.budget_buddy_contracts.generated.model.TransactionType;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -23,7 +19,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 @Component
-record TransactionTools(BudgetBuddyClient client) {
+record TransactionTools(BudgetBuddyClient client, TransactionsReadApi api) {
   @McpTool(
       name = "list_transactions",
       description =
@@ -53,26 +49,19 @@ record TransactionTools(BudgetBuddyClient client) {
           @Nullable String sort) {
     return client.get(
         context,
-        PaginatedTransactions.class,
-        uri -> {
-          uri.path(PATH_LIST_TRANSACTIONS)
-              .queryParamIfPresent("page", Optional.ofNullable(page))
-              .queryParamIfPresent("size", Optional.ofNullable(size))
-              .queryParamIfPresent("amountMin", Optional.ofNullable(amountMin))
-              .queryParamIfPresent("amountMax", Optional.ofNullable(amountMax))
-              .queryParamIfPresent("categoryId", Optional.ofNullable(categoryId))
-              .queryParamIfPresent("start", Optional.ofNullable(start))
-              .queryParamIfPresent("end", Optional.ofNullable(end))
-              .queryParamIfPresent("type", Optional.ofNullable(type));
-          if (query != null) {
-            uri.queryParam("query", "{query}");
-          }
-          if (sort != null) {
-            uri.queryParam("sort", "{sort}");
-          }
-          return uri.build(
-              Map.of("query", Objects.toString(query, ""), "sort", Objects.toString(sort, "")));
-        });
+        token ->
+            api.listTransactions(
+                "Bearer " + token,
+                page,
+                size,
+                amountMin,
+                amountMax,
+                categoryId,
+                start,
+                end,
+                type,
+                query,
+                sort));
   }
 
   @McpTool(
