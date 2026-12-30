@@ -65,16 +65,6 @@ class ToolsConfig {
   }
 
   @Bean
-  CategoryTools categoryTools(BudgetBuddyClient client) {
-    return new CategoryTools(client);
-  }
-
-  @Bean
-  TransactionTools transactionTools(BudgetBuddyClient client) {
-    return new TransactionTools(client);
-  }
-
-  @Bean
   ClientRegistration exchangeRegistration(
       McpProperties settings, ClientRegistrationRepository registrations) {
     var registration = Objects.requireNonNull(registrations.findByRegistrationId("budget-buddy"));
@@ -127,13 +117,11 @@ class ToolsConfig {
   }
 
   private static RestClient.Builder upstream(RestClient.Builder builder) {
-    return builder
-        .clone()
-        .defaultStatusHandler(
-            status -> !status.is2xxSuccessful(),
-            (request, response) -> {
-              throw new RestClientException("API request failed");
-            });
+    return builder.defaultStatusHandler(
+        status -> !status.is2xxSuccessful(),
+        (request, response) -> {
+          throw new RestClientException("API request failed");
+        });
   }
 
   static RSAKey signingKey(Path file) {

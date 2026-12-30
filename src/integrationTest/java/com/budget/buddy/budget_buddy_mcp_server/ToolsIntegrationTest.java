@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
+import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
@@ -39,6 +40,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
@@ -50,14 +52,15 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.RequestExpectationManager;
 import org.springframework.test.web.client.ResponseCreator;
+import org.springframework.test.web.client.SimpleRequestExpectationManager;
 import org.springframework.test.web.client.match.MockRestRequestMatchers;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -78,17 +81,15 @@ class ToolsIntegrationTest extends McpIntegrationTest {
 
   @TestConfiguration(proxyBeanMethods = false)
   static class Upstreams {
-    private final RestClient.Builder builder = RestClient.builder();
-    private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-
     @Bean
-    RestClient.Builder builder() {
-      return builder;
+    RequestExpectationManager requests() {
+      return new SimpleRequestExpectationManager();
     }
 
     @Bean
-    MockRestServiceServer server() {
-      return server;
+    RestClientCustomizer mockUpstreams(RequestExpectationManager requests) {
+      // Share request ordering across Boot's independent token and API client builders.
+      return builder -> MockRestServiceServer.bindTo(builder).build(requests);
     }
   }
 
@@ -102,14 +103,14 @@ class ToolsIntegrationTest extends McpIntegrationTest {
 
   @Autowired private RSAKey key;
   @Autowired private MockMvc mvc;
-  @Autowired private MockRestServiceServer server;
+  @Autowired private RequestExpectationManager requests;
 
   @AfterEach
   void verify() {
     try {
-      server.verify();
+      requests.verify();
     } finally {
-      server.reset();
+      requests.reset();
     }
   }
 
@@ -206,8 +207,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     form.add("audience", "api");
     form.add("client_id", "exchange");
     form.add("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
-    server
-        .expect(requestTo(TOKEN_URI))
+    requests
+        .expectRequest(once(), requestTo(TOKEN_URI))
         .andExpect(method(HttpMethod.POST))
         .andExpect(MockRestRequestMatchers.headerDoesNotExist(AUTHORIZATION))
         .andExpect(request -> {
@@ -258,8 +259,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     var input = token(subject, "chatgpt", "mcp", "api", "chatgpt");
     var output = apiToken(subject, "exchange", "api");
     expectExchange(input, output);
-    server
-        .expect(requestTo(API + path))
+    requests
+        .expectRequest(once(), requestTo(API + path))
         .andExpect(method(HttpMethod.GET))
         .andExpect(MockRestRequestMatchers.header(AUTHORIZATION, "Bearer " + output))
         .andRespond(withSuccess(response, APPLICATION_JSON));
@@ -414,8 +415,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     var input = token("alice", "chatgpt", "mcp", "api");
     var output = apiToken("alice", "exchange", "api");
     expectExchange(input, output);
-    server
-        .expect(requestTo(url))
+    requests
+        .expectRequest(once(), requestTo(url))
         .andExpect(method(verb))
         .andExpect(MockRestRequestMatchers.header(AUTHORIZATION, "Bearer " + output))
         .andExpect(MockRestRequestMatchers.content().contentTypeCompatibleWith(APPLICATION_JSON))
@@ -698,8 +699,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
   void rejectsRedirectsEvenWithAValidApiResponseBody() throws Exception {
     var input = token("alice", "chatgpt", "mcp", "api");
     expectExchange(input, apiToken("alice", "exchange", "api"));
-    server
-        .expect(requestTo(CATEGORIES))
+    requests
+        .expectRequest(once(), requestTo(CATEGORIES))
         .andRespond(
             withStatus(HttpStatus.TEMPORARY_REDIRECT)
                 .header(HttpHeaders.LOCATION, "https://other.invalid/")
@@ -716,9 +717,13 @@ class ToolsIntegrationTest extends McpIntegrationTest {
   void hidesProviderAndApiErrors() throws Exception {
     var input = token("alice", "chatgpt", "mcp", "api");
     var output = apiToken("alice", "exchange", "api");
-    server.expect(requestTo(TOKEN_URI)).andRespond(withBadRequest().body("private failure"));
+    requests
+        .expectRequest(once(), requestTo(TOKEN_URI))
+        .andRespond(withBadRequest().body("private failure"));
     expectExchange(input, output);
-    server.expect(requestTo(CATEGORIES)).andRespond(withServerError().body("private failure"));
+    requests
+        .expectRequest(once(), requestTo(CATEGORIES))
+        .andRespond(withServerError().body("private failure"));
     for (int i = 0; i < 2; i++) {
       rpc(input, CALL)
           .andExpect(jsonPath("$.result.isError").value(true))

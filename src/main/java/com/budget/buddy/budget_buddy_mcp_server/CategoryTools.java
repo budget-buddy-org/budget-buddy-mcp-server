@@ -17,7 +17,9 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpTool.McpAnnotations;
 import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.stereotype.Component;
 
+@Component
 record CategoryTools(BudgetBuddyClient client) {
   @McpTool(
       name = "list_categories",
