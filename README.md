@@ -66,6 +66,9 @@ tests. The handshake tests use MockMvc and signed JWTs verified by the Spring Bo
 decoder with an in-memory test key.
 They require neither a live identity provider nor a database.
 
+The application root package is `com.budget.buddy.mcp`. Configuration, upstream
+API clients and MCP tools live in `config`, `client` and `tools` subpackages.
+
 ## Run locally
 
 Set `MCP_PUBLIC_ORIGIN=http://localhost:8081` for local development. For a public
