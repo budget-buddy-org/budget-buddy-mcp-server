@@ -1,4 +1,4 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;

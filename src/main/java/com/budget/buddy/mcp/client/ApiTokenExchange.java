@@ -1,4 +1,4 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp.client;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
@@ -7,12 +7,12 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
-final class ApiTokenExchange {
+public final class ApiTokenExchange {
   private final ClientRegistration registration;
   private final OAuth2AccessTokenResponseClient<TokenExchangeGrantRequest> client;
   private final JwtDecoder decoder;
 
-  ApiTokenExchange(
+  public ApiTokenExchange(
       ClientRegistration registration,
       OAuth2AccessTokenResponseClient<TokenExchangeGrantRequest> client,
       JwtDecoder decoder) {
@@ -21,7 +21,7 @@ final class ApiTokenExchange {
     this.decoder = decoder;
   }
 
-  Jwt exchange(Jwt caller) {
+  public Jwt exchange(Jwt caller) {
     var request = new TokenExchangeGrantRequest(registration, caller, null);
     var token = client.getTokenResponse(request).getAccessToken().getTokenValue();
 

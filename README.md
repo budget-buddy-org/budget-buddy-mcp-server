@@ -27,30 +27,18 @@ Other currencies contribute only to exclusion counts. Trends return a
 `months` array of up to 24 consecutive months, inclusive, oldest first.
 The API determines ownership from the authenticated identity.
 
-## HTTP service interface evaluation
+## API client
 
-The category list and filtered transaction list are prototypes using Spring
-Boot's grouped `@ImportHttpServices` with `RestClient`. They reuse generated
-route constants and response DTOs. The delegated bearer credential is passed
-as a required request-header argument for each invocation; it is never stored
-in the shared service client.
+`BudgetBuddyApi` declares the nine upstream routes using Spring HTTP service
+annotations, generated path constants and contract DTOs. Spring binds and
+encodes typed parameters. Omitted filters stay absent so the API owns defaults
+for pagination and sort order.
 
-Compared with `BudgetBuddyClient`, the two tool methods shrink by 14 lines,
-while their HTTP interfaces add 35 lines, before the group registration and
-client configuration (a net increase of 21 lines). Both approaches are
-testable with the existing `MockRestServiceServer` integration tests, which
-verify actual URLs, headers, responses and per-user delegation; the interfaces
-do not remove the need for those tests. The prototype adds one HTTP-service
-group registration and a group-specific `RestClient` configuration, with no
-new dependency.
-
-Keep the prototype limited to these two reads. The service-interface boundary
-does not yet justify the net code and configuration cost for the remaining
-operations. Continue using `BudgetBuddyClient` for other reads and writes, and
-reevaluate if additional operations make shared interface contracts
-worthwhile. Code generation is not warranted: the published contracts provide
-server-side MVC interfaces and reusable route constants and DTOs, while client
-generation would require a contracts change and coordinated publication.
+`BudgetBuddyClient` exchanges the authenticated caller's token per invocation
+and handles failures before Spring AI can expose upstream details. Never store
+credentials in the shared HTTP client. Boot supplies timeouts and redirect
+policy. The API group configurer sets the validated origin and rejects
+non-success responses.
 
 ## Category writes
 
@@ -90,6 +78,9 @@ Use `src/test` for unit tests and `src/integrationTest` for Spring integration
 tests. The handshake tests use MockMvc and signed JWTs verified by the Spring Boot
 decoder with an in-memory test key.
 They require neither a live identity provider nor a database.
+
+The application root package is `com.budget.buddy.mcp`. Configuration, upstream
+API clients and MCP tools live in `config`, `client` and `tools` subpackages.
 
 ## Run locally
 

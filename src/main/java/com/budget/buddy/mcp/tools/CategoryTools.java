@@ -1,14 +1,10 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp.tools;
 
-import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_CREATE_CATEGORY;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_GET_CATEGORIES_SUMMARY;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_GET_CATEGORY;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.CategoriesApi.PATH_UPDATE_CATEGORY;
-
-import com.budget.buddy.budget_buddy_contracts.generated.model.Category;
-import com.budget.buddy.budget_buddy_contracts.generated.model.CategorySpendingSummary;
-import com.budget.buddy.budget_buddy_contracts.generated.model.CategoryWrite;
-import com.budget.buddy.budget_buddy_contracts.generated.model.PaginatedCategories;
+import com.budget.buddy.contracts.generated.model.Category;
+import com.budget.buddy.contracts.generated.model.CategorySpendingSummary;
+import com.budget.buddy.contracts.generated.model.CategoryWrite;
+import com.budget.buddy.contracts.generated.model.PaginatedCategories;
+import com.budget.buddy.mcp.client.BudgetBuddyClient;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +14,7 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 @Component
-record CategoryTools(BudgetBuddyClient client, CategoriesReadApi api) {
+record CategoryTools(BudgetBuddyClient client) {
   @McpTool(
       name = "list_categories",
       description =
@@ -36,7 +32,7 @@ record CategoryTools(BudgetBuddyClient client, CategoriesReadApi api) {
           @Nullable Integer page,
       @McpToolParam(required = false, description = "Page size, 1–200, default 20")
           @Nullable Integer size) {
-    return client.get(context, token -> api.listCategories("Bearer " + token, page, size));
+    return client.execute(context, (api, auth) -> api.listCategories(auth, page, size));
   }
 
   @McpTool(
@@ -51,8 +47,7 @@ record CategoryTools(BudgetBuddyClient client, CategoriesReadApi api) {
               idempotentHint = true,
               openWorldHint = false))
   public Category getCategory(McpTransportContext context, UUID categoryId) {
-    return client.get(
-        context, Category.class, uri -> uri.path(PATH_GET_CATEGORY).build(categoryId));
+    return client.execute(context, (api, auth) -> api.getCategory(auth, categoryId));
   }
 
   @McpTool(
@@ -72,8 +67,8 @@ record CategoryTools(BudgetBuddyClient client, CategoriesReadApi api) {
               required = false,
               description = "Nonnegative budget in minor units. Omit for no budget.")
           @Nullable Long monthlyBudget) {
-    return client.post(
-        context, Category.class, PATH_CREATE_CATEGORY, new CategoryWrite(name, monthlyBudget));
+    return client.execute(
+        context, (api, auth) -> api.createCategory(auth, new CategoryWrite(name, monthlyBudget)));
   }
 
   @McpTool(
@@ -105,12 +100,10 @@ record CategoryTools(BudgetBuddyClient client, CategoriesReadApi api) {
       throw new IllegalArgumentException(
           "Specify either monthlyBudget or clearMonthlyBudget=true.");
     }
-    return client.put(
+    return client.execute(
         context,
-        Category.class,
-        PATH_UPDATE_CATEGORY,
-        categoryId,
-        new CategoryWrite(name, monthlyBudget));
+        (api, auth) ->
+            api.updateCategory(auth, categoryId, new CategoryWrite(name, monthlyBudget)));
   }
 
   @McpTool(
@@ -128,13 +121,6 @@ record CategoryTools(BudgetBuddyClient client, CategoriesReadApi api) {
       McpTransportContext context,
       @McpToolParam(description = "Calendar month (YYYY-MM)") String month,
       @McpToolParam(description = "Uppercase ISO 4217 currency code") String currency) {
-    return client.get(
-        context,
-        CategorySpendingSummary.class,
-        uri ->
-            uri.path(PATH_GET_CATEGORIES_SUMMARY)
-                .queryParam("month", "{month}")
-                .queryParam("currency", "{currency}")
-                .build(month, currency));
+    return client.execute(context, (api, auth) -> api.getCategoriesSummary(auth, month, currency));
   }
 }
