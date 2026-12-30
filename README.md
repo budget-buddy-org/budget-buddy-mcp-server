@@ -116,20 +116,20 @@ Treat exchanged tokens as sensitive credentials with full user access.
 Use an issuer that supports OAuth 2.0
 token exchange (RFC 8693), Private Key JWT and signed JWT access tokens.
 Spring Boot discovers the token endpoint and signing keys from the issuer
-metadata at startup. The incoming JWT must contain both the MCP and API
-audiences. The caller's own client ID is the only allowed extra audience.
+metadata at startup. The incoming JWT must include both the MCP and API
+audiences and match the configured caller client ID. Additional audiences are allowed.
 The exchanged JWT must contain only the API audience, the same subject and
 the exchange client ID. Never forward the original token.
 
 | Setting | Purpose |
 |---|---|
 | `OIDC_ISSUER_URI` | HTTPS issuer URL used for discovery and token validation |
-| `OIDC_AUDIENCES` | Single MCP audience accepted from the caller |
+| `OIDC_AUDIENCES` | MCP audience required on the incoming token |
 | `MCP_CALLER_CLIENT_ID` | Public OAuth client using PKCE |
 | `MCP_EXCHANGE_CLIENT_ID` | Separate confidential client using Private Key JWT |
 | `MCP_EXCHANGE_KEY_FILE` | Read-only path to a private RSA JWK with a `kid`, outside source control |
 | `MCP_EXCHANGE_ASSERTION_AUDIENCE` | Optional client assertion audience. Spring defaults to the token endpoint. Set to the issuer URL if required. |
-| `MCP_API_AUDIENCE` | Distinct audience required on the exchanged token |
+| `MCP_API_AUDIENCE` | API audience required on the incoming token and the sole audience on the exchanged token |
 | `MCP_API_ORIGIN` | Trusted HTTPS origin of the API |
 
 Register the matching public key with the exchange client. Mount a single
