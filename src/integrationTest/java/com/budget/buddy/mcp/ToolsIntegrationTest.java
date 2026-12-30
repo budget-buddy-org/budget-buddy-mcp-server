@@ -585,7 +585,7 @@ class ToolsIntegrationTest extends McpIntegrationTest {
                 .formatted(category),
             "transactions?page=0&size=20&amountMin=1&amountMax=5000&categoryId="
                 + category
-                + "&start=2026-03-01&end=2026-03-31&type=EXPENSE&query=A%2BB%20%26%20%7Bfood%7D&sort=asc",
+                + "&type=EXPENSE&query=A%2BB%20%26%20%7Bfood%7D&start=2026-03-01&end=2026-03-31&sort=asc",
             page)
         .andExpect(jsonPath("$.result.structuredContent.items[0].date").value("2026-03-05"));
     read(

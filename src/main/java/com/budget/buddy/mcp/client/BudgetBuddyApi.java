@@ -18,9 +18,9 @@ import com.budget.buddy.contracts.generated.model.MonthlySummary;
 import com.budget.buddy.contracts.generated.model.PaginatedCategories;
 import com.budget.buddy.contracts.generated.model.PaginatedTransactions;
 import com.budget.buddy.contracts.generated.model.Transaction;
-import com.budget.buddy.contracts.generated.model.TransactionType;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -64,13 +64,9 @@ public interface BudgetBuddyApi {
       @RequestHeader(AUTHORIZATION) String authorization,
       @RequestParam @Nullable Integer page,
       @RequestParam @Nullable Integer size,
-      @RequestParam @Nullable Long amountMin,
-      @RequestParam @Nullable Long amountMax,
-      @RequestParam @Nullable UUID categoryId,
+      @RequestParam Map<String, @Nullable Object> filters,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate start,
       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate end,
-      @RequestParam @Nullable TransactionType type,
-      @RequestParam @Nullable String query,
       @RequestParam @Nullable String sort);
 
   @GetExchange(PATH_GET_TRANSACTION)

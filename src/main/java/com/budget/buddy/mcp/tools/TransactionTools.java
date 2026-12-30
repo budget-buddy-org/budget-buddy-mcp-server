@@ -7,6 +7,7 @@ import com.budget.buddy.contracts.generated.model.TransactionType;
 import com.budget.buddy.mcp.client.BudgetBuddyClient;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -44,11 +45,14 @@ record TransactionTools(BudgetBuddyClient client) {
       @Nullable TransactionType type,
       @McpToolParam(required = false, description = "Date order, asc or desc (default desc)")
           @Nullable String sort) {
+    var filters = new LinkedHashMap<String, @Nullable Object>();
+    filters.put("amountMin", amountMin);
+    filters.put("amountMax", amountMax);
+    filters.put("categoryId", categoryId);
+    filters.put("type", type);
+    filters.put("query", query);
     return client.execute(
-        context,
-        (api, auth) ->
-            api.listTransactions(
-                auth, page, size, amountMin, amountMax, categoryId, start, end, type, query, sort));
+        context, (api, auth) -> api.listTransactions(auth, page, size, filters, start, end, sort));
   }
 
   @McpTool(
