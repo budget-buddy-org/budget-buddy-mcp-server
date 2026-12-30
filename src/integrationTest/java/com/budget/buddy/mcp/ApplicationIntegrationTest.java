@@ -1,4 +1,4 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS;

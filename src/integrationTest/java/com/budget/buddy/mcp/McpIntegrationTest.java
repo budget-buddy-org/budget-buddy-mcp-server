@@ -1,4 +1,4 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.RSAKey;

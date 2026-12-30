@@ -1,4 +1,4 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp.config;
 
 import static org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest.to;
 import static org.springframework.http.HttpMethod.GET;

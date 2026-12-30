@@ -1,4 +1,4 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp.client;
 
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.net.URI;
@@ -8,24 +8,24 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriBuilder;
 
-final class BudgetBuddyClient {
+public final class BudgetBuddyClient {
   private final ApiTokenExchange tokenExchange;
   private final RestClient api;
 
-  BudgetBuddyClient(ApiTokenExchange tokenExchange, RestClient api) {
+  public BudgetBuddyClient(ApiTokenExchange tokenExchange, RestClient api) {
     this.tokenExchange = tokenExchange;
     this.api = api;
   }
 
-  <T> T get(McpTransportContext context, Class<T> type, Function<UriBuilder, URI> uri) {
+  public <T> T get(McpTransportContext context, Class<T> type, Function<UriBuilder, URI> uri) {
     return execute(context, type, api.get().uri(uri));
   }
 
-  <T> T post(McpTransportContext context, Class<T> type, String path, Object body) {
+  public <T> T post(McpTransportContext context, Class<T> type, String path, Object body) {
     return execute(context, type, api.post().uri(path).body(body));
   }
 
-  <T> T put(McpTransportContext context, Class<T> type, String path, UUID id, Object body) {
+  public <T> T put(McpTransportContext context, Class<T> type, String path, UUID id, Object body) {
     return execute(context, type, api.put().uri(path, id).body(body));
   }
 

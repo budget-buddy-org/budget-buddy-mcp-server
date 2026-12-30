@@ -1,14 +1,15 @@
-package com.budget.buddy.budget_buddy_mcp_server;
+package com.budget.buddy.mcp.tools;
 
-import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTION;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY_TREND;
-import static com.budget.buddy.budget_buddy_contracts.generated.api.TransactionsApi.PATH_LIST_TRANSACTIONS;
+import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTION;
+import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY;
+import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY_TREND;
+import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_LIST_TRANSACTIONS;
 
-import com.budget.buddy.budget_buddy_contracts.generated.model.MonthlySummary;
-import com.budget.buddy.budget_buddy_contracts.generated.model.PaginatedTransactions;
-import com.budget.buddy.budget_buddy_contracts.generated.model.Transaction;
-import com.budget.buddy.budget_buddy_contracts.generated.model.TransactionType;
+import com.budget.buddy.contracts.generated.model.MonthlySummary;
+import com.budget.buddy.contracts.generated.model.PaginatedTransactions;
+import com.budget.buddy.contracts.generated.model.Transaction;
+import com.budget.buddy.contracts.generated.model.TransactionType;
+import com.budget.buddy.mcp.client.BudgetBuddyClient;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.time.LocalDate;
 import java.util.List;
