@@ -17,6 +17,8 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpTool.McpAnnotations;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
 @Component
 record TransactionTools(BudgetBuddyClient client, TransactionsReadApi api) {
@@ -47,21 +49,25 @@ record TransactionTools(BudgetBuddyClient client, TransactionsReadApi api) {
       @Nullable TransactionType type,
       @McpToolParam(required = false, description = "Date order, asc or desc (default desc)")
           @Nullable String sort) {
-    return client.get(
-        context,
-        token ->
-            api.listTransactions(
-                "Bearer " + token,
-                page,
-                size,
-                amountMin,
-                amountMax,
-                categoryId,
-                start,
-                end,
-                type,
-                query,
-                sort));
+    var parameters = new LinkedMultiValueMap<String, String>();
+    addParameter(parameters, "page", page);
+    addParameter(parameters, "size", size);
+    addParameter(parameters, "amountMin", amountMin);
+    addParameter(parameters, "amountMax", amountMax);
+    addParameter(parameters, "categoryId", categoryId);
+    addParameter(parameters, "start", start);
+    addParameter(parameters, "end", end);
+    addParameter(parameters, "type", type);
+    addParameter(parameters, "query", query);
+    addParameter(parameters, "sort", sort);
+    return client.get(context, token -> api.listTransactions("Bearer " + token, parameters));
+  }
+
+  private static void addParameter(
+      MultiValueMap<String, String> parameters, String name, @Nullable Object value) {
+    if (value != null) {
+      parameters.add(name, value.toString());
+    }
   }
 
   @McpTool(
