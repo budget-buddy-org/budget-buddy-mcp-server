@@ -90,7 +90,17 @@ Each call sends one DELETE request. The tool returns `deletedId` only after
 the API responds with HTTP 204. If the result is uncertain, check the record
 before retrying. A repeated delete may return a missing-record error.
 
-## OTLP metrics
+## Observability
+
+The service imports `budget-buddy-observability.properties` from the shared
+Spring service convention. Metrics, traces and logs have separate export
+settings and default to off. Keep trace export disabled until the private
+Alloy trace pipeline is ready.
+
+The Boot-managed API client propagates W3C trace context. The token exchange
+client strips trace headers before contacting the identity provider.
+
+### OTLP metrics
 
 The shared Spring service plugin supplies the metrics exporter. Export is
 disabled by default. Once the MCP container has a private route to Alloy,

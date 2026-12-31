@@ -52,6 +52,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -67,6 +68,12 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
+@TestPropertySource(
+    properties = {
+      "management.tracing.export.enabled=true",
+      "management.tracing.export.otlp.enabled=false",
+      "management.tracing.sampling.probability=1"
+    })
 class ToolsIntegrationTest extends McpIntegrationTest {
   private static RSAKey apiKey;
   private final Set<String> assertionIds = new HashSet<>();
@@ -219,6 +226,9 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     form.add("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
     requests
         .expectRequest(once(), requestTo(TOKEN_URI))
+        .andExpect(MockRestRequestMatchers.headerDoesNotExist("traceparent"))
+        .andExpect(MockRestRequestMatchers.headerDoesNotExist("tracestate"))
+        .andExpect(MockRestRequestMatchers.headerDoesNotExist("baggage"))
         .andExpect(method(HttpMethod.POST))
         .andExpect(MockRestRequestMatchers.headerDoesNotExist(AUTHORIZATION))
         .andExpect(request -> {
@@ -499,6 +509,31 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     return rpc(input, request)
         .andExpect(MockMvcResultMatchers.content().string(not(containsString(input))))
         .andExpect(MockMvcResultMatchers.content().string(not(containsString(output))));
+  }
+
+  @Test
+  void propagatesTraceOnlyToBudgetBuddyApi() throws Exception {
+    var input = token("alice", "chatgpt", "mcp", "api");
+    expectExchange(input, apiToken("alice", "exchange", "api"));
+    String traceId = "0123456789abcdef0123456789abcdef";
+    requests
+        .expectRequest(once(), requestTo(CATEGORIES))
+        .andExpect(outbound ->
+            assertThat(outbound.getHeaders().getFirst("traceparent"))
+                .startsWith("00-" + traceId + "-"))
+        .andRespond(
+            withSuccess(
+                """
+                {"items":[],"meta":{"page":0,"size":20,"total":0}}
+                """,
+                APPLICATION_JSON));
+    mvc.perform(
+            request(input, CALL)
+                .header("traceparent", "00-" + traceId + "-0123456789abcdef-01")
+                .header("tracestate", "vendor=test")
+                .header("baggage", "example=synthetic"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.structuredContent").exists());
   }
 
   @Test
