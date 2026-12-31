@@ -90,6 +90,16 @@ Each call sends one DELETE request. The tool returns `deletedId` only after
 the API responds with HTTP 204. If the result is uncertain, check the record
 before retrying. A repeated delete may return a missing-record error.
 
+## OTLP metrics
+
+The shared Spring service plugin supplies the metrics exporter. Export is
+disabled by default. Once the MCP container has a private route to Alloy,
+set `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED=true` and
+`MANAGEMENT_OTLP_METRICS_EXPORT_URL` to the collector's full HTTP endpoint
+ending in `/v1/metrics`. Use `MANAGEMENT_OTLP_METRICS_EXPORT_STEP=60s` for
+one-minute exports. Verify the service name `budget-buddy-mcp-server` and
+keep cloud credentials on the collector.
+
 ## Build and test
 
 The `com.budget.buddy.spring-service` plugin supplies the Java toolchain, shared

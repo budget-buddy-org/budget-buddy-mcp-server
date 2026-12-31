@@ -44,3 +44,9 @@ security:
     allowed-methods: [ POST ]
     allowed-headers: [ Authorization, Content-Type, MCP-Protocol-Version ]
     allow-credentials: false
+
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
