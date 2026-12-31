@@ -2,7 +2,7 @@
 
 Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateless
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
-The server registers seven read-only tools and two category write tools.
+The server registers seven read-only tools and four write tools.
 Configure [delegated API access](#delegated-api-access) before starting the server.
 
 ## Read-only tools
@@ -29,7 +29,7 @@ The API determines ownership from the authenticated identity.
 
 ## API client
 
-`BudgetBuddyApi` declares the nine upstream routes using Spring HTTP service
+`BudgetBuddyApi` declares the eleven upstream routes using Spring HTTP service
 annotations, generated path constants and contract DTOs. Spring binds and
 encodes typed parameters. Omitted filters stay absent so the API owns defaults
 for pagination and sort order.
@@ -58,6 +58,24 @@ budget and a request to clear it, or neither.
 
 Review writes in the client before approving them. Creation is not idempotent.
 If the outcome is uncertain, check `list_categories` before retrying.
+
+## Transaction writes
+
+| Tool | Budget Buddy route | Arguments |
+|---|---|---|
+| `create_transaction` | `POST /v1/transactions` | `categoryId`, `amount`, `type`, `currency`, `date`, optional `description` |
+| `update_transaction` | `PUT /v1/transactions/{transactionId}` | `transactionId`, all required creation fields, either `description` or `clearDescription: true` |
+
+Both tools return the saved transaction with its ID. Use a category UUID,
+a positive integer amount in minor units, `INCOME` or `EXPENSE`, an uppercase
+ISO 4217 currency code and a `YYYY-MM-DD` date. For example, use `1299`
+for EUR 12.99. A description must contain 1–255 characters.
+
+Updates replace the whole transaction. Read it with `get_transaction` and
+carry over unchanged fields, including the description. Set
+`clearDescription: true` to remove a note or keep the transaction without one.
+If creation has an uncertain outcome, check `list_transactions` before retrying
+to avoid recording the same transaction twice.
 
 ## Build and test
 
