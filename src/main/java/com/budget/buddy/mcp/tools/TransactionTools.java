@@ -21,6 +21,24 @@ import org.springframework.stereotype.Component;
 @Component
 record TransactionTools(BudgetBuddyClient client) {
   @McpTool(
+      name = "delete_transaction",
+      description =
+          "Permanently delete one transaction by ID. Verify the target with get_transaction and confirm the deletion with the user first.",
+      generateOutputSchema = true,
+      annotations =
+          @McpAnnotations(
+              readOnlyHint = false,
+              destructiveHint = true,
+              idempotentHint = true,
+              openWorldHint = false))
+  public DeletionResult deleteTransaction(McpTransportContext context, UUID transactionId) {
+    return client.execute(
+        context,
+        (api, auth) ->
+            DeletionResult.confirmed(transactionId, api.deleteTransaction(auth, transactionId)));
+  }
+
+  @McpTool(
       name = "create_transaction",
       description =
           "Record one expense or income. Check list_transactions before retrying an uncertain creation.",

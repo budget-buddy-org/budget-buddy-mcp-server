@@ -16,6 +16,23 @@ import org.springframework.stereotype.Component;
 @Component
 record CategoryTools(BudgetBuddyClient client) {
   @McpTool(
+      name = "delete_category",
+      description =
+          "Permanently delete one category by ID. Verify the target with get_category and confirm the deletion with the user first.",
+      generateOutputSchema = true,
+      annotations =
+          @McpAnnotations(
+              readOnlyHint = false,
+              destructiveHint = true,
+              idempotentHint = true,
+              openWorldHint = false))
+  public DeletionResult deleteCategory(McpTransportContext context, UUID categoryId) {
+    return client.execute(
+        context,
+        (api, auth) -> DeletionResult.confirmed(categoryId, api.deleteCategory(auth, categoryId)));
+  }
+
+  @McpTool(
       name = "list_categories",
       description =
           "List your categories by name, including IDs and monthly budgets in minor units.",

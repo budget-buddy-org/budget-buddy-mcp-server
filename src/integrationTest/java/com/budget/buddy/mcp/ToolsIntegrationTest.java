@@ -39,6 +39,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -169,6 +170,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     var required =
         Map.ofEntries(
             Map.entry("list_categories", List.<String>of()),
+            Map.entry("delete_category", List.of("categoryId")),
+            Map.entry("delete_transaction", List.of("transactionId")),
             Map.entry("get_category", List.of("categoryId")),
             Map.entry("create_category", List.of("name")),
             Map.entry("update_category", List.of("categoryId", "name")),
@@ -190,9 +193,9 @@ class ToolsIntegrationTest extends McpIntegrationTest {
       assertThat(required).containsKey(name);
       var hints = tool.path("annotations");
       boolean create = name.startsWith("create_");
-      boolean update = name.startsWith("update_");
-      assertThat(hints.path("readOnlyHint").asBoolean()).isEqualTo(!create && !update);
-      assertThat(hints.path("destructiveHint").asBoolean()).isEqualTo(update);
+      boolean destructive = name.startsWith("update_") || name.startsWith("delete_");
+      assertThat(hints.path("readOnlyHint").asBoolean()).isEqualTo(!create && !destructive);
+      assertThat(hints.path("destructiveHint").asBoolean()).isEqualTo(destructive);
       assertThat(hints.path("idempotentHint").asBoolean()).isEqualTo(!create);
       assertThat(hints.path("openWorldHint").asBoolean()).isFalse();
       var schema = tool.path("inputSchema");
@@ -728,7 +731,64 @@ class ToolsIntegrationTest extends McpIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"delete_category", "delete_transaction"})
+  @CsvSource({
+    "delete_category,categoryId,categories",
+    "delete_transaction,transactionId,transactions"
+  })
+  void deletesOnlyRequestedRecordWithDelegatedIdentity(String tool, String parameter, String path)
+      throws Exception {
+    var id = UUID.randomUUID();
+    var args =
+        """
+        {"%s":"%s","userId":"bob","url":"https://other.invalid"}
+        """
+            .formatted(parameter, id);
+    delete(tool, args, path + "/" + id, withStatus(HttpStatus.NO_CONTENT))
+        .andExpect(jsonPath("$.result.structuredContent.deletedId").value(id.toString()));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "delete_category,categoryId,categories,404",
+    "delete_transaction,transactionId,transactions,500",
+    "delete_transaction,transactionId,transactions,202"
+  })
+  void doesNotConfirmOrLeakUnsuccessfulDeletes(
+      String tool, String parameter, String path, int status) throws Exception {
+    var id = UUID.randomUUID();
+    var args =
+        """
+        {"%s":"%s"}
+        """
+            .formatted(parameter, id);
+    delete(
+            tool,
+            args,
+            path + "/" + id,
+            withStatus(HttpStatus.valueOf(status)).body("private failure"))
+        .andExpect(jsonPath("$.result.isError").value(true))
+        .andExpect(jsonPath("$.result.structuredContent").doesNotExist())
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString("private failure"))));
+  }
+
+  private ResultActions delete(String tool, String args, String path, ResponseCreator response)
+      throws Exception {
+    var input = token("alice", "chatgpt", "mcp", "api");
+    var output = apiToken("alice", "exchange", "api");
+    expectExchange(input, output);
+    requests
+        .expectRequest(once(), requestTo(API + path))
+        .andExpect(method(HttpMethod.DELETE))
+        .andExpect(outbound ->
+            assertThat(outbound.getHeaders().get(AUTHORIZATION))
+                .containsExactly("Bearer " + output))
+        .andExpect(MockRestRequestMatchers.content().string(""))
+        .andRespond(response);
+    return rpc(input, call(tool, args));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"delete_current_user", "clear_current_user_data"})
   void unregisteredToolsCannotReachTheApi(String tool) throws Exception {
     rpc(token("alice", "chatgpt", "mcp", "api"), call(tool, "{}"))
         .andExpect(jsonPath("$.error").exists());
