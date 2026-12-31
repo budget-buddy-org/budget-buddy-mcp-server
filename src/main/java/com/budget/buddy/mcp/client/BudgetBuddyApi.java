@@ -1,11 +1,13 @@
 package com.budget.buddy.mcp.client;
 
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_CREATE_CATEGORY;
+import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_DELETE_CATEGORY;
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_GET_CATEGORIES_SUMMARY;
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_GET_CATEGORY;
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_LIST_CATEGORIES;
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_UPDATE_CATEGORY;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_CREATE_TRANSACTION;
+import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_DELETE_TRANSACTION;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTION;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY_TREND;
@@ -27,10 +29,12 @@ import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.service.annotation.DeleteExchange;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.PostExchange;
 import org.springframework.web.service.annotation.PutExchange;
@@ -52,6 +56,10 @@ public interface BudgetBuddyApi {
       @RequestParam String month,
       @RequestParam String currency);
 
+  @DeleteExchange(PATH_DELETE_CATEGORY)
+  ResponseEntity<Void> deleteCategory(
+      @RequestHeader(AUTHORIZATION) String authorization, @PathVariable UUID categoryId);
+
   @PostExchange(PATH_CREATE_CATEGORY)
   Category createCategory(
       @RequestHeader(AUTHORIZATION) String authorization, @RequestBody CategoryWrite body);
@@ -61,6 +69,10 @@ public interface BudgetBuddyApi {
       @RequestHeader(AUTHORIZATION) String authorization,
       @PathVariable UUID categoryId,
       @RequestBody CategoryWrite body);
+
+  @DeleteExchange(PATH_DELETE_TRANSACTION)
+  ResponseEntity<Void> deleteTransaction(
+      @RequestHeader(AUTHORIZATION) String authorization, @PathVariable UUID transactionId);
 
   @PostExchange(PATH_CREATE_TRANSACTION)
   Transaction createTransaction(

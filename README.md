@@ -2,7 +2,7 @@
 
 Standalone Java 25 service using Spring Boot 4.2 and Spring AI 2.1 over stateless
 Streamable HTTP. The server supports MCP initialization at `POST /mcp`.
-The server registers seven read-only tools and four write tools.
+The server registers seven read-only tools and six write tools.
 Configure [delegated API access](#delegated-api-access) before starting the server.
 
 ## Read-only tools
@@ -29,7 +29,7 @@ The API determines ownership from the authenticated identity.
 
 ## API client
 
-`BudgetBuddyApi` declares the eleven upstream routes using Spring HTTP service
+`BudgetBuddyApi` declares the thirteen upstream routes using Spring HTTP service
 annotations, generated path constants and contract DTOs. Spring binds and
 encodes typed parameters. Omitted filters stay absent so the API owns defaults
 for pagination and sort order.
@@ -76,6 +76,19 @@ carry over unchanged fields, including the description. Set
 `clearDescription: true` to remove a note or keep the transaction without one.
 If creation has an uncertain outcome, check `list_transactions` before retrying
 to avoid recording the same transaction twice.
+
+## Deletions
+
+| Tool | Budget Buddy route | Required argument |
+|---|---|---|
+| `delete_transaction` | `DELETE /v1/transactions/{transactionId}` | `transactionId` (UUID) |
+| `delete_category` | `DELETE /v1/categories/{categoryId}` | `categoryId` (UUID) |
+
+Both deletions are permanent. Verify the record with `get_transaction` or
+`get_category` and confirm the exact target in the client before approving.
+Each call sends one DELETE request. The tool returns `deletedId` only after
+the API responds with HTTP 204. If the result is uncertain, check the record
+before retrying. A repeated delete may return a missing-record error.
 
 ## Build and test
 
