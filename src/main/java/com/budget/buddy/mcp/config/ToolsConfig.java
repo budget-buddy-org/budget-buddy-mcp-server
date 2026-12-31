@@ -161,6 +161,14 @@ class ToolsConfig {
         clientAssertion(signingKey(settings.keyFile()), settings.assertionAudience()));
     exchange.setRestClient(
         builder
+            // The identity provider is outside the application trace boundary.
+            .requestInterceptor((request, body, execution) -> {
+              var headers = request.getHeaders();
+              headers.remove("traceparent");
+              headers.remove("tracestate");
+              headers.remove("baggage");
+              return execution.execute(request, body);
+            })
             .configureMessageConverters(converters ->
                 converters.addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
             .build());

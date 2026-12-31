@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: classpath:budget-buddy-observability.properties
   application:
     name: budget-buddy-mcp-server
   ai:
@@ -44,9 +46,3 @@ security:
     allowed-methods: [ POST ]
     allowed-headers: [ Authorization, Content-Type, MCP-Protocol-Version ]
     allow-credentials: false
-
-management:
-  otlp:
-    metrics:
-      export:
-        enabled: false
