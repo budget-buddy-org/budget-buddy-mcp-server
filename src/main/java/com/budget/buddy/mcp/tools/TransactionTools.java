@@ -4,9 +4,11 @@ import com.budget.buddy.contracts.generated.model.MonthlySummary;
 import com.budget.buddy.contracts.generated.model.PaginatedTransactions;
 import com.budget.buddy.contracts.generated.model.Transaction;
 import com.budget.buddy.contracts.generated.model.TransactionType;
+import com.budget.buddy.contracts.generated.model.TransactionWrite;
 import com.budget.buddy.mcp.client.BudgetBuddyClient;
 import io.modelcontextprotocol.common.McpTransportContext;
 import java.time.LocalDate;
+import java.util.Currency;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +20,67 @@ import org.springframework.stereotype.Component;
 
 @Component
 record TransactionTools(BudgetBuddyClient client) {
+  @McpTool(
+      name = "create_transaction",
+      description =
+          "Record one expense or income. Check list_transactions before retrying an uncertain creation.",
+      generateOutputSchema = true,
+      annotations =
+          @McpAnnotations(
+              readOnlyHint = false,
+              destructiveHint = false,
+              idempotentHint = false,
+              openWorldHint = false))
+  public Transaction createTransaction(
+      McpTransportContext context,
+      UUID categoryId,
+      @McpToolParam(description = "Positive amount in minor units, e.g. 1299 for EUR 12.99")
+          Long amount,
+      TransactionType type,
+      @McpToolParam(description = "Uppercase ISO 4217 currency code") String currency,
+      @McpToolParam(description = "Transaction date (YYYY-MM-DD)") LocalDate date,
+      @McpToolParam(required = false, description = "Note of 1–255 characters")
+          @Nullable String description) {
+    var body =
+        new TransactionWrite(
+            categoryId, amount, type, Currency.getInstance(currency), date, description);
+    return client.execute(context, (api, auth) -> api.createTransaction(auth, body));
+  }
+
+  @McpTool(
+      name = "update_transaction",
+      description =
+          "Replace one transaction. Read it first with get_transaction and carry over unchanged values. Supply description or set clearDescription to true.",
+      generateOutputSchema = true,
+      annotations =
+          @McpAnnotations(
+              readOnlyHint = false,
+              destructiveHint = true,
+              idempotentHint = true,
+              openWorldHint = false))
+  public Transaction updateTransaction(
+      McpTransportContext context,
+      UUID transactionId,
+      UUID categoryId,
+      @McpToolParam(description = "Positive amount in minor units, e.g. 1299 for EUR 12.99")
+          Long amount,
+      TransactionType type,
+      @McpToolParam(description = "Uppercase ISO 4217 currency code") String currency,
+      @McpToolParam(description = "Transaction date (YYYY-MM-DD)") LocalDate date,
+      @McpToolParam(required = false, description = "Note of 1–255 characters")
+          @Nullable String description,
+      @McpToolParam(required = false, description = "Set true only to save without a note")
+          @Nullable Boolean clearDescription) {
+    boolean hasDescription = description != null;
+    if (hasDescription == Boolean.TRUE.equals(clearDescription)) {
+      throw new IllegalArgumentException("Specify either description or clearDescription=true.");
+    }
+    var body =
+        new TransactionWrite(
+            categoryId, amount, type, Currency.getInstance(currency), date, description);
+    return client.execute(context, (api, auth) -> api.updateTransaction(auth, transactionId, body));
+  }
+
   @McpTool(
       name = "list_transactions",
       description =

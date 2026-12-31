@@ -5,10 +5,12 @@ import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_GET_CA
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_GET_CATEGORY;
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_LIST_CATEGORIES;
 import static com.budget.buddy.contracts.generated.api.CategoriesApi.PATH_UPDATE_CATEGORY;
+import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_CREATE_TRANSACTION;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTION;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_GET_TRANSACTIONS_SUMMARY_TREND;
 import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_LIST_TRANSACTIONS;
+import static com.budget.buddy.contracts.generated.api.TransactionsApi.PATH_UPDATE_TRANSACTION;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 
 import com.budget.buddy.contracts.generated.model.Category;
@@ -18,6 +20,7 @@ import com.budget.buddy.contracts.generated.model.MonthlySummary;
 import com.budget.buddy.contracts.generated.model.PaginatedCategories;
 import com.budget.buddy.contracts.generated.model.PaginatedTransactions;
 import com.budget.buddy.contracts.generated.model.Transaction;
+import com.budget.buddy.contracts.generated.model.TransactionWrite;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +61,16 @@ public interface BudgetBuddyApi {
       @RequestHeader(AUTHORIZATION) String authorization,
       @PathVariable UUID categoryId,
       @RequestBody CategoryWrite body);
+
+  @PostExchange(PATH_CREATE_TRANSACTION)
+  Transaction createTransaction(
+      @RequestHeader(AUTHORIZATION) String authorization, @RequestBody TransactionWrite body);
+
+  @PutExchange(PATH_UPDATE_TRANSACTION)
+  Transaction updateTransaction(
+      @RequestHeader(AUTHORIZATION) String authorization,
+      @PathVariable UUID transactionId,
+      @RequestBody TransactionWrite body);
 
   @GetExchange(PATH_LIST_TRANSACTIONS)
   PaginatedTransactions listTransactions(

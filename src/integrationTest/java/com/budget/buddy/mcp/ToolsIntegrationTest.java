@@ -167,16 +167,21 @@ class ToolsIntegrationTest extends McpIntegrationTest {
             .getContentAsString();
     var tools = JsonMapper.builder().build().readTree(response).path("result").path("tools");
     var required =
-        Map.of(
-            "list_categories", List.<String>of(),
-            "get_category", List.of("categoryId"),
-            "create_category", List.of("name"),
-            "update_category", List.of("categoryId", "name"),
-            "get_categories_summary", List.of("month", "currency"),
-            "list_transactions", List.<String>of(),
-            "get_transaction", List.of("transactionId"),
-            "get_transactions_summary", List.of("month", "currency"),
-            "get_transactions_summary_trend", List.of("from", "to", "currency"));
+        Map.ofEntries(
+            Map.entry("list_categories", List.<String>of()),
+            Map.entry("get_category", List.of("categoryId")),
+            Map.entry("create_category", List.of("name")),
+            Map.entry("update_category", List.of("categoryId", "name")),
+            Map.entry("get_categories_summary", List.of("month", "currency")),
+            Map.entry("list_transactions", List.<String>of()),
+            Map.entry("get_transaction", List.of("transactionId")),
+            Map.entry("get_transactions_summary", List.of("month", "currency")),
+            Map.entry("get_transactions_summary_trend", List.of("from", "to", "currency")),
+            Map.entry(
+                "create_transaction", List.of("categoryId", "amount", "type", "currency", "date")),
+            Map.entry(
+                "update_transaction",
+                List.of("transactionId", "categoryId", "amount", "type", "currency", "date")));
     assertThat(tools.size()).isEqualTo(required.size());
     var names = new HashSet<String>();
     for (var tool : tools) {
@@ -184,8 +189,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
       assertThat(names.add(name)).isTrue();
       assertThat(required).containsKey(name);
       var hints = tool.path("annotations");
-      boolean create = name.equals("create_category");
-      boolean update = name.equals("update_category");
+      boolean create = name.startsWith("create_");
+      boolean update = name.startsWith("update_");
       assertThat(hints.path("readOnlyHint").asBoolean()).isEqualTo(!create && !update);
       assertThat(hints.path("destructiveHint").asBoolean()).isEqualTo(update);
       assertThat(hints.path("idempotentHint").asBoolean()).isEqualTo(!create);
@@ -275,6 +280,66 @@ class ToolsIntegrationTest extends McpIntegrationTest {
             .andExpect(MockMvcResultMatchers.content().string(not(containsString(output))));
     verify();
     return result;
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void createsTransactionWithOptionalNote(boolean withNote) throws Exception {
+    var id = UUID.randomUUID();
+    var fields =
+        """
+        "categoryId":"%s","amount":1299,"type":"EXPENSE","currency":"EUR","date":"2026-03-05"
+        """
+            .formatted(UUID.randomUUID());
+    var note = withNote ? "\"Coffee\"" : "null";
+    var body = "{" + fields + ",\"description\":" + note + "}";
+    var args = withNote ? body : "{" + fields + "}";
+    write(
+            call("create_transaction", args),
+            HttpMethod.POST,
+            API + "transactions",
+            body,
+            withStatus(HttpStatus.CREATED)
+                .contentType(APPLICATION_JSON)
+                .body("{\"id\":\"" + id + "\"," + body.substring(1)))
+        .andExpect(jsonPath("$.result.structuredContent.id").value(id.toString()))
+        .andExpect(jsonPath("$.result.structuredContent.amount").value(1299));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void replacesTransactionWithExplicitNoteChoice(boolean clear) throws Exception {
+    var id = UUID.randomUUID();
+    var fields =
+        """
+        "categoryId":"%s","amount":3000000000,"type":"INCOME","currency":"USD","date":"2026-03-06"
+        """
+            .formatted(UUID.randomUUID());
+    var note = clear ? "\"clearDescription\":true" : "\"description\":\"Salary\"";
+    var args = "{\"transactionId\":\"" + id + "\"," + fields + "," + note + "}";
+    var body = "{" + fields + "," + (clear ? "\"description\":null" : note) + "}";
+    var result =
+        write(
+                call("update_transaction", args),
+                HttpMethod.PUT,
+                API + "transactions/" + id,
+                body,
+                withSuccess("{\"id\":\"" + id + "\"," + body.substring(1), APPLICATION_JSON))
+            .andExpect(jsonPath("$.result.structuredContent.id").value(id.toString()));
+    var description = jsonPath("$.result.structuredContent.description");
+    result.andExpect(clear ? description.doesNotHaveJsonPath() : description.value("Salary"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", ",\"description\":\"Coffee\",\"clearDescription\":true"})
+  void rejectsAmbiguousDescriptionBeforeExchange(String choice) throws Exception {
+    var args =
+        """
+        {"transactionId":"%s","categoryId":"%s","amount":100,"type":"EXPENSE","currency":"EUR","date":"2026-03-05"%s}
+        """
+            .formatted(UUID.randomUUID(), UUID.randomUUID(), choice);
+    rpc(token("alice", "chatgpt", "mcp", "api"), call("update_transaction", args))
+        .andExpect(jsonPath("$.result.isError").value(true));
   }
 
   @Test
@@ -663,13 +728,7 @@ class ToolsIntegrationTest extends McpIntegrationTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "delete_category",
-        "create_transaction",
-        "update_transaction",
-        "delete_transaction"
-      })
+  @ValueSource(strings = {"delete_category", "delete_transaction"})
   void unregisteredToolsCannotReachTheApi(String tool) throws Exception {
     rpc(token("alice", "chatgpt", "mcp", "api"), call(tool, "{}"))
         .andExpect(jsonPath("$.error").exists());
