@@ -75,6 +75,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @TestPropertySource(
     properties = {
+      "logging.level.com.budget.buddy.mcp.client.BudgetBuddyClient=DEBUG",
       "management.tracing.export.enabled=true",
       "management.tracing.export.otlp.enabled=false",
       "management.tracing.sampling.probability=1"
@@ -453,19 +454,21 @@ class ToolsIntegrationTest extends McpIntegrationTest {
         .andExpect(jsonPath("$.result.isError").value(true));
   }
 
+  @ExtendWith(OutputCaptureExtension.class)
   @ParameterizedTest
   @CsvSource({
-    "400,Check the tool arguments",
-    "401,Reconnect your account",
-    "403,do not have permission",
-    "404,requested record is unavailable",
-    "409,conflicts with current data",
-    "429,Too many requests",
-    "408,Check the current data before retrying",
-    "500,Check the current data before retrying",
-    "503,Check the current data before retrying"
+    "400,DEBUG,Check the tool arguments",
+    "401,WARN,Reconnect your account",
+    "403,WARN,do not have permission",
+    "404,DEBUG,requested record is unavailable",
+    "409,DEBUG,conflicts with current data",
+    "429,WARN,Too many requests",
+    "408,WARN,Check the current data before retrying",
+    "500,WARN,Check the current data before retrying",
+    "503,WARN,Check the current data before retrying"
   })
-  void returnsSafeApiGuidanceWithoutRetrying(int status, String guidance) throws Exception {
+  void returnsSafeApiGuidanceWithoutRetrying(
+      int status, String level, String guidance, CapturedOutput console) throws Exception {
     write(
             call("create_category", "{\"name\":\"Food\"}"),
             HttpMethod.POST,
@@ -477,6 +480,9 @@ class ToolsIntegrationTest extends McpIntegrationTest {
         .andExpect(jsonPath("$.result.isError").value(true))
         .andExpect(jsonPath("$.result.content[0].text", containsString(guidance)))
         .andExpect(MockMvcResultMatchers.content().string(not(containsString("private failure"))));
+    assertThat(console.getAll())
+        .containsPattern(level + ".*Budget Buddy API returned HTTP " + status)
+        .doesNotContain("private failure");
   }
 
   @Test
@@ -500,7 +506,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
   }
 
   @Test
-  void warnsAboutUnconfirmedWritesAfterTimeout() throws Exception {
+  @ExtendWith(OutputCaptureExtension.class)
+  void warnsAboutUnconfirmedWritesAfterTimeout(CapturedOutput console) throws Exception {
     write(
             call("create_category", "{\"name\":\"Food\"}"),
             HttpMethod.POST,
@@ -513,6 +520,9 @@ class ToolsIntegrationTest extends McpIntegrationTest {
                 "$.result.content[0].text",
                 containsString("Check the current data before retrying")))
         .andExpect(MockMvcResultMatchers.content().string(not(containsString("private failure"))));
+    assertThat(console.getAll())
+        .containsPattern("WARN.*upstream connection failed or timed out")
+        .doesNotContain("private failure");
   }
 
   @Test
@@ -693,7 +703,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     }
 
     @Test
-    void should_ReturnSafeFailure_When_ApiSendsNoBody() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void should_ReturnSafeFailure_When_ApiSendsNoBody(CapturedOutput console) throws Exception {
       // Given
       var caller = token("alice", "chatgpt", "mcp", "api");
       var delegated = apiToken("alice", "exchange", "api");
@@ -708,6 +719,9 @@ class ToolsIntegrationTest extends McpIntegrationTest {
 
       // Then
       result.andExpect(jsonPath("$.result.isError").value(true));
+      assertThat(console.getAll())
+          .containsPattern("ERROR.*Unexpected failure during Budget Buddy tool execution")
+          .doesNotContain(caller, delegated, "NullPointerException");
       assertThat(result.andReturn().getResponse().getContentAsString())
           .contains("Could not confirm the Budget Buddy request")
           .doesNotContain(caller, delegated, "NullPointerException");
@@ -1003,7 +1017,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
               MockMvcResultMatchers.content().string(not(containsString("private failure"))));
     }
     assertThat(console.getAll())
-        .contains("MCP could not confirm the Budget Buddy request")
+        .containsPattern("WARN.*Budget Buddy token exchange failed")
+        .containsPattern("WARN.*Budget Buddy API returned HTTP 500")
         .doesNotContain("private failure", input, output);
   }
 }

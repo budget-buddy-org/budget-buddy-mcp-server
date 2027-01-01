@@ -9,10 +9,17 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 /** Exchanges the authenticated caller's token for one API invocation. */
 @Component
@@ -57,15 +64,29 @@ public final class BudgetBuddyClient {
     try {
       var token = tokenExchange.exchange((Jwt) context.get(Jwt.class.getName()));
       return Objects.requireNonNull(operation.apply(api, "Bearer " + token.getTokenValue()));
-    } catch (RuntimeException failure) {
-      log.warn("MCP could not confirm the Budget Buddy request");
-      // Spring AI exposes the root cause in tool errors. Never propagate OAuth or API response
-      // bodies.
+    } catch (RestClientResponseException failure) {
+      int status = failure.getStatusCode().value();
+      var level =
+          switch (status) {
+            case 400, 404, 409 -> Level.DEBUG;
+            default -> Level.WARN;
+          };
+      log.atLevel(level).log("Budget Buddy API returned HTTP {}", status);
       throw new IllegalStateException(
           failure instanceof HttpClientErrorException clientError
               ? message(clientError)
               : UNCONFIRMED);
+    } catch (OAuth2AuthorizationException | JwtException | AccessDeniedException _) {
+      log.warn("Budget Buddy token exchange failed");
+    } catch (ResourceAccessException _) {
+      log.warn("Budget Buddy upstream connection failed or timed out");
+    } catch (RestClientException _) {
+      log.warn("Budget Buddy upstream request failed");
+    } catch (RuntimeException _) {
+      log.error("Unexpected failure during Budget Buddy tool execution");
     }
+    // Spring AI exposes root causes. Keep exception text and upstream bodies private.
+    throw new IllegalStateException(UNCONFIRMED);
   }
 
   private static String message(HttpClientErrorException failure) {
