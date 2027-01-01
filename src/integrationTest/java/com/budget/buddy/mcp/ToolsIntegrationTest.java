@@ -485,23 +485,75 @@ class ToolsIntegrationTest extends McpIntegrationTest {
         .doesNotContain("private failure");
   }
 
-  @Test
-  void reportsOnlyKnownValidationFields() throws Exception {
-    write(
+  private ResultActions invalidCategory(ResponseCreator response) throws Exception {
+    return write(
             call("create_category", "{\"name\":\"Food\"}"),
             HttpMethod.POST,
             CATEGORIES,
             "{\"name\":\"Food\",\"monthlyBudget\":null}",
+            response)
+        .andExpect(jsonPath("$.result.isError").value(true));
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void returnsContractFieldMessagesWithoutLoggingThem(CapturedOutput console) throws Exception {
+    invalidCategory(
             withBadRequest()
                 .contentType(APPLICATION_PROBLEM_JSON)
                 .body(
                     """
-                    {"status":400,"detail":"private detail","errors":[
-                      {"field":"name","message":"private message"},
-                      {"field":"private input"},{"field":"name"},{"field":"monthlyBudget"}]}
+                    {"type":"about:blank","title":"Bad Request","status":400,"detail":"One or more fields are invalid",
+                     "instance":"/v1/categories","errors":[{"field":"name","message":"must not be blank"},
+                     {"field":"monthlyBudget","message":"must be nonnegative"}]}
                     """))
-        .andExpect(jsonPath("$.result.isError").value(true))
-        .andExpect(jsonPath("$.result.content[0].text", containsString("name, monthlyBudget.")))
+        .andExpect(
+            jsonPath(
+                "$.result.content[0].text",
+                containsString("name: must not be blank; monthlyBudget: must be nonnegative")))
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString("/v1/categories"))));
+    assertThat(console.getAll()).doesNotContain("must not be blank", "must be nonnegative");
+  }
+
+  @Test
+  void ignoresNonProblemResponses() throws Exception {
+    invalidCategory(
+            withBadRequest()
+                .contentType(APPLICATION_JSON)
+                .body(
+                    """
+                    {"title":"Bad Request","status":400,"detail":"private"}
+                    """))
+        .andExpect(jsonPath("$.result.content[0].text", containsString("Check the tool arguments")))
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString("private"))));
+  }
+
+  @Test
+  void returnsValidationDetailWithoutFieldErrors() throws Exception {
+    invalidCategory(
+            withBadRequest()
+                .contentType(APPLICATION_PROBLEM_JSON)
+                .body(
+                    """
+                    {"title":"Bad Request","status":400,"detail":"Invalid request parameter"}
+                    """))
+        .andExpect(
+            jsonPath("$.result.content[0].text", containsString("Invalid request parameter")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        "{\"status\":400,\"detail\":\"private\"}",
+        "{\"status\":500,\"title\":\"Error\",\"detail\":\"private\"}",
+        "{\"status\":400,\"title\":\"Error\",\"errors\":[null]}",
+        "{\"status\":400,\"title\":\"Error\",\"errors\":[{\"field\":\"private\"}]}",
+        "{\"status\":400,\"title\":\"Error\",\"detail\":\"  \"}"
+      })
+  void fallsBackForIncompleteValidationProblems(String body) throws Exception {
+    invalidCategory(withBadRequest().contentType(APPLICATION_PROBLEM_JSON).body(body))
+        .andExpect(jsonPath("$.result.content[0].text", containsString("Check the tool arguments")))
         .andExpect(MockMvcResultMatchers.content().string(not(containsString("private"))));
   }
 

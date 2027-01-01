@@ -40,11 +40,13 @@ credentials in the shared HTTP client. Boot supplies timeouts and redirect
 policy. The API group configurer sets the validated origin and rejects
 non-success responses.
 
-Spring RestClient classifies API errors. For HTTP 400 the client reads
-Spring `ProblemDetail` and reports only recognized field names from `errors`.
+Spring RestClient classifies API errors. For HTTP 400 the client decodes
+`application/problem+json` using the generated `Problem` and `FieldError` records.
+It returns field names and messages, or `detail` when no field errors exist.
+Missing or malformed problems receive generic input guidance.
 The tools give fixed guidance for authentication (401), permissions (403),
-missing records (404), conflicts (409) and rate limits (429). They never
-forward upstream error messages or rejected values. Token exchange failures,
+missing records (404), conflicts (409) and rate limits (429). Raw HTTP responses and
+exception messages stay private. Token exchange failures,
 timeouts and server errors leave the outcome unconfirmed. Check current data
 before retrying a write. The tools do not retry automatically.
 
