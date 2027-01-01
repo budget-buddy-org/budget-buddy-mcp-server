@@ -40,11 +40,13 @@ credentials in the shared HTTP client. Boot supplies timeouts and redirect
 policy. The API group configurer sets the validated origin and rejects
 non-success responses.
 
-Spring RestClient classifies API errors. For HTTP 400 the client reads
-Spring `ProblemDetail` and reports only recognized field names from `errors`.
+Spring RestClient classifies API errors. For HTTP 400 the client decodes
+`application/problem+json` using the generated `Problem` and `FieldError` records.
+It returns field names and messages, or `detail` when no field errors exist.
+Missing or malformed problems receive generic input guidance.
 The tools give fixed guidance for authentication (401), permissions (403),
-missing records (404), conflicts (409) and rate limits (429). They never
-forward upstream error messages or rejected values. Token exchange failures,
+missing records (404), conflicts (409) and rate limits (429). Raw HTTP responses and
+exception messages stay private. Token exchange failures,
 timeouts and server errors leave the outcome unconfirmed. Check current data
 before retrying a write. The tools do not retry automatically.
 
@@ -111,8 +113,10 @@ client strips trace headers before contacting the identity provider.
 
 Enable `MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED=true` and set
 `MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT` to the private
-collector URL ending in `/v1/logs`. Failed token exchanges and API calls
-produce a fixed warning without arguments, exception text or response bodies.
+collector URL ending in `/v1/logs`. The MCP client logs HTTP 400, 404 and 409 at DEBUG.
+Other HTTP errors, connection failures and failed token exchanges use WARN.
+Unexpected runtime failures use ERROR. Logs include the HTTP status when
+available and omit arguments, credentials, exception text and response bodies.
 The shared appender sends application warnings and errors with active trace
 and span IDs. Only sampled traces are available in Tempo.
 
