@@ -38,6 +38,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -45,6 +46,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -932,7 +935,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
   }
 
   @Test
-  void hidesProviderAndApiErrors() throws Exception {
+  @ExtendWith(OutputCaptureExtension.class)
+  void hidesProviderAndApiErrors(CapturedOutput console) throws Exception {
     var input = token("alice", "chatgpt", "mcp", "api");
     var output = apiToken("alice", "exchange", "api");
     requests
@@ -948,5 +952,8 @@ class ToolsIntegrationTest extends McpIntegrationTest {
           .andExpect(
               MockMvcResultMatchers.content().string(not(containsString("private failure"))));
     }
+    assertThat(console.getAll())
+        .contains("MCP could not confirm the Budget Buddy request")
+        .doesNotContain("private failure", input, output);
   }
 }

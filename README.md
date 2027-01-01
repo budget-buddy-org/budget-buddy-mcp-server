@@ -94,11 +94,19 @@ before retrying. A repeated delete may return a missing-record error.
 
 The service imports `budget-buddy-observability.properties` from the shared
 Spring service convention. Metrics, traces and logs have separate export
-settings and default to off. Keep trace export disabled until the private
-Alloy trace pipeline is ready.
+settings and default to off. Enable each only after the private collector is ready.
 
 The Boot-managed API client propagates W3C trace context. The token exchange
 client strips trace headers before contacting the identity provider.
+
+### OTLP logs
+
+Enable `MANAGEMENT_LOGGING_EXPORT_OTLP_ENABLED=true` and set
+`MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT` to the private
+collector URL ending in `/v1/logs`. Failed token exchanges and API calls
+produce a fixed warning without arguments, exception text or response bodies.
+The shared appender sends application warnings and errors with active trace
+and span IDs. Only sampled traces are available in Tempo.
 
 ### OTLP metrics
 
