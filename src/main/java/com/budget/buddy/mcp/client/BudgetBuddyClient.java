@@ -106,7 +106,8 @@ public final class BudgetBuddyClient {
   private static String validationMessage(Problem problem) {
     var errors = problem.errors();
     if (errors == null || errors.isEmpty()) {
-      return StringUtils.hasText(problem.detail()) ? problem.detail() : INVALID;
+      var detail = problem.detail();
+      return detail == null || detail.isBlank() ? INVALID : detail;
     }
     var messages = new StringJoiner("; ");
     for (FieldError error : errors) {

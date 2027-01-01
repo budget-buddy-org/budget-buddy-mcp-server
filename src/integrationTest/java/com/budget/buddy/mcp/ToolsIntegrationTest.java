@@ -549,6 +549,7 @@ class ToolsIntegrationTest extends McpIntegrationTest {
         "{\"status\":500,\"title\":\"Error\",\"detail\":\"private\"}",
         "{\"status\":400,\"title\":\"Error\",\"errors\":[null]}",
         "{\"status\":400,\"title\":\"Error\",\"errors\":[{\"field\":\"private\"}]}",
+        "{\"status\":400,\"title\":\"Error\"}",
         "{\"status\":400,\"title\":\"Error\",\"detail\":\"  \"}"
       })
   void fallsBackForIncompleteValidationProblems(String body) throws Exception {
