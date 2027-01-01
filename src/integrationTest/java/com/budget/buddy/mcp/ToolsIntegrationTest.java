@@ -5,11 +5,13 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON;
 import static org.springframework.http.MediaType.TEXT_EVENT_STREAM;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withBadRequest;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -27,6 +29,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import java.net.SocketTimeoutException;
 import java.text.ParseException;
 import java.time.Instant;
 import java.util.Date;
@@ -41,7 +44,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.restclient.RestClientCustomizer;
@@ -452,17 +454,64 @@ class ToolsIntegrationTest extends McpIntegrationTest {
   }
 
   @ParameterizedTest
-  @EnumSource(
-      value = HttpStatus.class,
-      names = {"BAD_REQUEST", "CONFLICT", "INTERNAL_SERVER_ERROR"})
-  void hidesFailedWritesWithoutRetrying(HttpStatus failure) throws Exception {
+  @CsvSource({
+    "400,Check the tool arguments",
+    "401,Reconnect your account",
+    "403,do not have permission",
+    "404,requested record is unavailable",
+    "409,conflicts with current data",
+    "429,Too many requests",
+    "408,Check the current data before retrying",
+    "500,Check the current data before retrying",
+    "503,Check the current data before retrying"
+  })
+  void returnsSafeApiGuidanceWithoutRetrying(int status, String guidance) throws Exception {
     write(
             call("create_category", "{\"name\":\"Food\"}"),
             HttpMethod.POST,
             CATEGORIES,
             "{\"name\":\"Food\",\"monthlyBudget\":null}",
-            withStatus(failure).body("private failure"))
+            withStatus(HttpStatus.valueOf(status))
+                .contentType(APPLICATION_PROBLEM_JSON)
+                .body("private failure"))
         .andExpect(jsonPath("$.result.isError").value(true))
+        .andExpect(jsonPath("$.result.content[0].text", containsString(guidance)))
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString("private failure"))));
+  }
+
+  @Test
+  void reportsOnlyKnownValidationFields() throws Exception {
+    write(
+            call("create_category", "{\"name\":\"Food\"}"),
+            HttpMethod.POST,
+            CATEGORIES,
+            "{\"name\":\"Food\",\"monthlyBudget\":null}",
+            withBadRequest()
+                .contentType(APPLICATION_PROBLEM_JSON)
+                .body(
+                    """
+                    {"status":400,"detail":"private detail","errors":[
+                      {"field":"name","message":"private message"},
+                      {"field":"private input"},{"field":"name"},{"field":"monthlyBudget"}]}
+                    """))
+        .andExpect(jsonPath("$.result.isError").value(true))
+        .andExpect(jsonPath("$.result.content[0].text", containsString("name, monthlyBudget.")))
+        .andExpect(MockMvcResultMatchers.content().string(not(containsString("private"))));
+  }
+
+  @Test
+  void warnsAboutUnconfirmedWritesAfterTimeout() throws Exception {
+    write(
+            call("create_category", "{\"name\":\"Food\"}"),
+            HttpMethod.POST,
+            CATEGORIES,
+            "{\"name\":\"Food\",\"monthlyBudget\":null}",
+            withException(new SocketTimeoutException("private failure")))
+        .andExpect(jsonPath("$.result.isError").value(true))
+        .andExpect(
+            jsonPath(
+                "$.result.content[0].text",
+                containsString("Check the current data before retrying")))
         .andExpect(MockMvcResultMatchers.content().string(not(containsString("private failure"))));
   }
 
@@ -949,6 +998,7 @@ class ToolsIntegrationTest extends McpIntegrationTest {
     for (int i = 0; i < 2; i++) {
       rpc(input, CALL)
           .andExpect(jsonPath("$.result.isError").value(true))
+          .andExpect(jsonPath("$.result.content[0].text", containsString("Could not confirm")))
           .andExpect(
               MockMvcResultMatchers.content().string(not(containsString("private failure"))));
     }
