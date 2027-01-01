@@ -56,7 +56,14 @@ class ToolsConfig {
     return groups ->
         groups
             .filterByName("budget-buddy")
-            .forEachClient((group, builder) -> upstream(builder).baseUrl(settings.apiOrigin()));
+            .forEachClient((group, builder) ->
+                builder
+                    .baseUrl(settings.apiOrigin())
+                    .defaultStatusHandler(
+                        status -> !status.is2xxSuccessful() && !status.isError(),
+                        (request, response) -> {
+                          throw new RestClientException("Unexpected API response");
+                        }));
   }
 
   @Bean
@@ -119,15 +126,7 @@ class ToolsConfig {
                 new JwtIssuerValidator(settings.issuer()),
                 new JwtClaimValidator<>(CLIENT_ID, registration.getClientId()::equals),
                 new JwtClaimValidator<>(AUD, List.of(settings.apiAudience())::equals))));
-    return new ApiTokenExchange(registration, exchangeClient(settings, upstream(builder)), decoder);
-  }
-
-  private static RestClient.Builder upstream(RestClient.Builder builder) {
-    return builder.defaultStatusHandler(
-        status -> !status.is2xxSuccessful(),
-        (request, response) -> {
-          throw new RestClientException("API request failed");
-        });
+    return new ApiTokenExchange(registration, exchangeClient(settings, builder), decoder);
   }
 
   static RSAKey signingKey(Path file) {
@@ -161,6 +160,11 @@ class ToolsConfig {
         clientAssertion(signingKey(settings.keyFile()), settings.assertionAudience()));
     exchange.setRestClient(
         builder
+            .defaultStatusHandler(
+                status -> !status.is2xxSuccessful(),
+                (request, response) -> {
+                  throw new RestClientException("Token exchange failed");
+                })
             // The identity provider is outside the application trace boundary.
             .requestInterceptor((request, body, execution) -> {
               var headers = request.getHeaders();
