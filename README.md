@@ -117,8 +117,6 @@ collector URL ending in `/v1/logs`. The MCP client logs HTTP 400, 404 and 409 at
 Other HTTP errors, connection failures and failed token exchanges use WARN.
 Unexpected runtime failures use ERROR. Logs include the HTTP status when
 available and omit arguments, credentials, exception text and response bodies.
-The shared appender sends application warnings and errors with active trace
-and span IDs. Only sampled traces are available in Tempo.
 
 ### OTLP metrics
 
